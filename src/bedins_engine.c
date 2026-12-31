@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 /* ---------------- Small dynamic buffer for JSON output ---------------- */
 
@@ -274,7 +275,25 @@ static uint64_t eval_expr(const rt_ctx_t *ctx, const bi_expr_t *ex) {
     }
 }
 
+static int match_bytes_cond(const uint8_t *data, size_t len, size_t base_off,
+                            size_t byte_off, size_t byte_len,
+                            const uint8_t *pat, size_t pat_len) {
+    size_t use_len = (byte_len > 0) ? byte_len : pat_len;
+    if (use_len != pat_len) return 0;
+    size_t pos = base_off + byte_off;
+    if (pos + use_len > len) return 0;
+    return memcmp(data + pos, pat, use_len) == 0;
+}
+
 static int eval_cond(const rt_ctx_t *ctx, const bi_cond_t *c) {
+    if (c->op == BI_OP_BYTES_EQ || c->op == BI_OP_ASCII_EQ) {
+        return match_bytes_cond(ctx->data, ctx->len, ctx->offset,
+                                c->byte_off, c->byte_len, c->pattern, c->pattern_len);
+    }
+    if (c->op == BI_OP_BYTES_NE || c->op == BI_OP_ASCII_NE) {
+        return !match_bytes_cond(ctx->data, ctx->len, ctx->offset,
+                                 c->byte_off, c->byte_len, c->pattern, c->pattern_len);
+    }
     if (c->is_string) {
         const rt_var_t *v = var_find(ctx, c->key);
         const char *actual = (v != NULL) ? v->str : "";
@@ -322,6 +341,25 @@ static void render_summary(const rt_ctx_t *ctx, const char *tmpl, char *out, siz
 }
 
 /* ---------------- Dispatch Index Lookup ---------------- */
+
+static int index_lookup_bytes(const bedins_engine_t *eng,
+                              const uint8_t *data,
+                              size_t len,
+                              size_t base_off,
+                              size_t *out_file_idx,
+                              size_t *out_proto_idx) {
+    for (size_t i = 0; i < eng->index_count; i++) {
+        const bi_index_entry_t *e = &eng->index[i];
+        if (e->op != BI_OP_BYTES_EQ && e->op != BI_OP_ASCII_EQ) continue;
+        if (match_bytes_cond(data, len, base_off,
+                             e->byte_off, e->byte_len, e->pattern, e->pattern_len)) {
+            *out_file_idx = e->file_idx;
+            *out_proto_idx = e->proto_idx;
+            return 1;
+        }
+    }
+    return 0;
+}
 
 static int index_lookup(const bedins_engine_t *eng,
                         const char *key,
@@ -436,11 +474,22 @@ static void exec_block(rt_ctx_t *ctx, const bi_block_t *blk, rt_node_t *node,
         }
         if (st->kind == BI_STMT_NEXT) {
             if (ctx->depth >= BI_MAX_DEPTH) continue;
+            size_t fidx = 0, pidx = 0;
+            if (strcmp(st->next_key, "bytes") == 0) {
+                if (index_lookup_bytes(ctx->engine, ctx->data, ctx->len, ctx->offset, &fidx, &pidx)) {
+                    exec_protocol(ctx, fidx, pidx, node);
+                }
+                continue;
+            }
             uint64_t val = eval_expr(ctx, &st->next_expr);
             var_set_num(ctx, st->next_key, val, NULL);
-            size_t fidx = 0, pidx = 0;
             if (index_lookup(ctx->engine, st->next_key, 0, val, "", &fidx, &pidx)) {
                 exec_protocol(ctx, fidx, pidx, node);
+            } else if (strcmp(st->next_key, "port") == 0) {
+                /* Fall back to byte/hex/ASCII magic rules for payload (e.g. HTTP, SSH, TLS). */
+                if (index_lookup_bytes(ctx->engine, ctx->data, ctx->len, ctx->offset, &fidx, &pidx)) {
+                    exec_protocol(ctx, fidx, pidx, node);
+                }
             }
             continue;
         }
@@ -711,6 +760,10 @@ int bedins_add_file(bedins_engine_t *engine,
             e->is_string = c->is_string;
             e->num_val = c->num_val;
             snprintf(e->str_val, sizeof(e->str_val), "%s", c->str_val);
+            e->byte_off = c->byte_off;
+            e->byte_len = c->byte_len;
+            memcpy(e->pattern, c->pattern, sizeof(e->pattern));
+            e->pattern_len = c->pattern_len;
             e->file_idx = fidx;
             e->proto_idx = pi;
         }
@@ -719,17 +772,12 @@ int bedins_add_file(bedins_engine_t *engine,
     return 0;
 }
 
-int bedins_add_dir(bedins_engine_t *engine,
-                   const char *dir_path,
-                   char *errbuf,
-                   size_t errbuf_size) {
-    if (engine == NULL || dir_path == NULL || dir_path[0] == '\0') {
-        if (errbuf != NULL && errbuf_size > 0) {
-            snprintf(errbuf, errbuf_size, "invalid directory path");
-        }
-        return -1;
-    }
-
+static int add_dir_recursive(bedins_engine_t *engine,
+                             const char *dir_path,
+                             int depth,
+                             char *errbuf,
+                             size_t errbuf_size) {
+    if (depth > 8) return 0;
     DIR *dir = opendir(dir_path);
     if (dir == NULL) {
         if (errbuf != NULL && errbuf_size > 0) {
@@ -742,13 +790,28 @@ int bedins_add_dir(bedins_engine_t *engine,
     struct dirent *ent;
     while ((ent = readdir(dir)) != NULL) {
         const char *name = ent->d_name;
-        size_t nlen = strlen(name);
-        if (nlen <= 7 || strcmp(name + nlen - 7, ".bedins") != 0) {
+        if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0) {
             continue;
         }
         char full[BI_PATH_LEN];
         int w = snprintf(full, sizeof(full), "%s/%s", dir_path, name);
         if (w < 0 || (size_t)w >= sizeof(full)) {
+            continue;
+        }
+
+        struct stat st;
+        if (stat(full, &st) == 0 && S_ISDIR(st.st_mode)) {
+            int sub = add_dir_recursive(engine, full, depth + 1, errbuf, errbuf_size);
+            if (sub < 0) {
+                closedir(dir);
+                return -1;
+            }
+            loaded += sub;
+            continue;
+        }
+
+        size_t nlen = strlen(name);
+        if (nlen <= 7 || strcmp(name + nlen - 7, ".bedins") != 0) {
             continue;
         }
         if (bedins_add_file(engine, full, errbuf, errbuf_size) != 0) {
@@ -760,6 +823,19 @@ int bedins_add_dir(bedins_engine_t *engine,
 
     closedir(dir);
     return loaded;
+}
+
+int bedins_add_dir(bedins_engine_t *engine,
+                   const char *dir_path,
+                   char *errbuf,
+                   size_t errbuf_size) {
+    if (engine == NULL || dir_path == NULL || dir_path[0] == '\0') {
+        if (errbuf != NULL && errbuf_size > 0) {
+            snprintf(errbuf, errbuf_size, "invalid directory path");
+        }
+        return -1;
+    }
+    return add_dir_recursive(engine, dir_path, 0, errbuf, errbuf_size);
 }
 
 size_t bedins_index_count(const bedins_engine_t *engine) {
@@ -781,7 +857,17 @@ int bedins_index_entry_info(const bedins_engine_t *engine,
     const bi_protocol_t *p = &f->protos[e->proto_idx];
 
     if (out_cond != NULL && cond_sz > 0) {
-        if (e->is_string) {
+        if (e->op == BI_OP_BYTES_EQ || e->op == BI_OP_BYTES_NE) {
+            char hex[BI_PAT_MAX * 2 + 1];
+            bedcode_format_hex(e->pattern, e->pattern_len, hex, sizeof(hex));
+            snprintf(out_cond, cond_sz, "bytes[%zu,%zu] %s 0x%s",
+                     e->byte_off, e->byte_len,
+                     (e->op == BI_OP_BYTES_EQ) ? "==" : "!=", hex);
+        } else if (e->op == BI_OP_ASCII_EQ || e->op == BI_OP_ASCII_NE) {
+            snprintf(out_cond, cond_sz, "ascii[%zu,%zu] %s \"%s\"",
+                     e->byte_off, e->byte_len,
+                     (e->op == BI_OP_ASCII_EQ) ? "==" : "!=", e->str_val);
+        } else if (e->is_string) {
             snprintf(out_cond, cond_sz, "%s == \"%s\"", e->cond_key, e->str_val);
         } else {
             snprintf(out_cond, cond_sz, "%s == 0x%llx",
@@ -827,6 +913,8 @@ int bedins_parse_to_json(const bedins_engine_t *engine,
 
     size_t fidx = 0, pidx = 0;
     if (link_name != NULL && index_lookup(engine, "link", 1, 0, link_name, &fidx, &pidx)) {
+        exec_protocol(&ctx, fidx, pidx, root);
+    } else if (index_lookup_bytes(engine, data, len, 0, &fidx, &pidx)) {
         exec_protocol(&ctx, fidx, pidx, root);
     }
 

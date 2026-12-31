@@ -15,9 +15,15 @@ typedef enum bi_cmp_op {
     BI_OP_LE,
     BI_OP_GT,
     BI_OP_GE,
-    BI_OP_BIT_NZ,   /* (var & mask) != 0 */
-    BI_OP_BIT_Z     /* (var & mask) == 0 */
+    BI_OP_BIT_NZ,     /* (var & mask) != 0 */
+    BI_OP_BIT_Z,      /* (var & mask) == 0 */
+    BI_OP_BYTES_EQ,   /* bytes[off, len] == hex pattern */
+    BI_OP_BYTES_NE,   /* bytes[off, len] != hex pattern */
+    BI_OP_ASCII_EQ,   /* ascii[off, len] == "text" */
+    BI_OP_ASCII_NE    /* ascii[off, len] != "text" */
 } bi_cmp_op_t;
+
+#define BI_PAT_MAX 16
 
 typedef enum bi_field_kind {
     BI_FT_U8 = 0,
@@ -57,6 +63,10 @@ typedef struct bi_cond {
     int is_string;
     uint64_t num_val;
     char str_val[BI_LABEL_LEN];
+    size_t byte_off;      /* Used for BYTES_* / ASCII_* */
+    size_t byte_len;
+    uint8_t pattern[BI_PAT_MAX];
+    size_t pattern_len;
 } bi_cond_t;
 
 typedef struct bi_expr {
@@ -145,6 +155,10 @@ typedef struct bi_index_entry {
     int is_string;
     uint64_t num_val;
     char str_val[BI_LABEL_LEN];
+    size_t byte_off;
+    size_t byte_len;
+    uint8_t pattern[BI_PAT_MAX];
+    size_t pattern_len;
     size_t file_idx;
     size_t proto_idx;
 } bi_index_entry_t;
