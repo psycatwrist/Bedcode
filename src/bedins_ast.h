@@ -133,6 +133,7 @@ struct bi_stmt {
 };
 
 typedef struct bi_protocol {
+    uint32_t id;                  /* Numeric bedcode-id (0 if unset) */
     char name[BI_IDENT_LEN];
     char layer[BI_IDENT_LEN];
     int big_endian;               /* 1 = big (default), 0 = little */
@@ -150,6 +151,7 @@ typedef struct bi_file {
 } bi_file_t;
 
 typedef struct bi_index_entry {
+    uint32_t bedcode_id;
     char cond_key[BI_IDENT_LEN];
     bi_cmp_op_t op;
     int is_string;

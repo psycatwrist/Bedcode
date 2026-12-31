@@ -69,6 +69,49 @@ int bedins_index_entry_info(const bedins_engine_t *engine,
                             char *out_file, size_t file_sz);
 
 /**
+ * Returns the numeric bedcode-id associated with index entry `idx` (0 if unset).
+ */
+uint32_t bedins_index_entry_id(const bedins_engine_t *engine, size_t idx);
+
+/**
+ * Lightweight parsed packet representation returned by bedins_parse_packet()
+ * for direct consumption by C or embedded scripting (e.g. Lua) without
+ * re-parsing JSON.
+ */
+#define BEDINS_MAX_STACK_IDS 12
+#define BEDINS_MAX_FIELDS    80
+
+typedef struct bedins_flat_field {
+    char layer[48];
+    char key[48];
+    char value[160];
+    size_t offset;
+    size_t length;
+} bedins_flat_field_t;
+
+typedef struct bedins_parsed {
+    uint32_t bedcode_id;                        /* Highest matched numeric ID */
+    uint32_t bedcode_ids[BEDINS_MAX_STACK_IDS]; /* Full matched stack of IDs */
+    size_t bedcode_id_count;
+    char protocol[48];
+    char summary[256];
+    int truncated;
+    bedins_flat_field_t fields[BEDINS_MAX_FIELDS];
+    size_t field_count;
+} bedins_parsed_t;
+
+/**
+ * Parses raw packet bytes into a stack-friendly `bedins_parsed_t` struct.
+ * Always populates `bedcode_id` and `bedcode_ids[]` when rules match.
+ * Returns 0 on success, or -1 on invalid arguments.
+ */
+int bedins_parse_packet(const bedins_engine_t *engine,
+                        const uint8_t *data,
+                        size_t len,
+                        const char *link_name,
+                        bedins_parsed_t *out);
+
+/**
  * Parses raw packet bytes using the indexed .bedins rules and returns a
  * heap-allocated nested JSON document describing the full protocol hierarchy.
  *

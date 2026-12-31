@@ -601,6 +601,13 @@ static int parse_stmt(parser_t *ps, bi_block_t *blk, bi_protocol_t *proto_opt) {
     const char *kw = ps->cur.text;
 
     /* Protocol-level header directives allowed at top of protocol block */
+    if (proto_opt != NULL && strcmp(kw, "id") == 0) {
+        advance(ps);
+        if (expect(ps, TOK_NUM, "numeric bedcode-id") != 0) return -1;
+        proto_opt->id = (uint32_t)ps->cur.num;
+        advance(ps);
+        return 0;
+    }
     if (proto_opt != NULL && strcmp(kw, "when") == 0) {
         advance(ps);
         bi_cond_t c;

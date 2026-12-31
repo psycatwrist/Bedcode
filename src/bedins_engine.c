@@ -114,6 +114,7 @@ typedef struct rt_field {
 
 typedef struct rt_node rt_node_t;
 struct rt_node {
+    uint32_t bedcode_id;
     char name[BI_LABEL_LEN];
     char layer[BI_IDENT_LEN];
     char source[BI_PATH_LEN];
@@ -140,6 +141,10 @@ typedef struct rt_ctx {
 
     rt_var_t vars[BI_MAX_VARS];
     size_t var_count;
+
+    uint32_t highest_id;
+    uint32_t stack_ids[BEDINS_MAX_STACK_IDS];
+    size_t stack_id_count;
 
     char highest_proto[BI_IDENT_LEN];
     char summary[256];
@@ -654,6 +659,14 @@ static void exec_protocol(rt_ctx_t *ctx, size_t file_idx, size_t proto_idx, rt_n
         ctx->big_endian = saved_endian;
         return;
     }
+    node->bedcode_id = proto->id;
+
+    if (proto->id != 0) {
+        ctx->highest_id = proto->id;
+        if (ctx->stack_id_count < BEDINS_MAX_STACK_IDS) {
+            ctx->stack_ids[ctx->stack_id_count++] = proto->id;
+        }
+    }
 
     snprintf(ctx->highest_proto, sizeof(ctx->highest_proto), "%s", proto->layer);
     exec_block(ctx, &proto->body, node, file->path);
@@ -669,7 +682,7 @@ static void exec_protocol(rt_ctx_t *ctx, size_t file_idx, size_t proto_idx, rt_n
 }
 
 static void emit_node_json(const rt_node_t *n, jbuf_t *jb) {
-    jb_str(jb, "{\"name\":");
+    jb_fmt(jb, "{\"bedcode_id\":%u,\"name\":", (unsigned)n->bedcode_id);
     jb_json_str(jb, n->name);
     jb_str(jb, ",\"layer\":");
     jb_json_str(jb, n->layer);
@@ -755,6 +768,7 @@ int bedins_add_file(bedins_engine_t *engine,
             }
             bi_index_entry_t *e = &engine->index[engine->index_count++];
             memset(e, 0, sizeof(*e));
+            e->bedcode_id = pr->id;
             snprintf(e->cond_key, sizeof(e->cond_key), "%s", c->key);
             e->op = c->op;
             e->is_string = c->is_string;
@@ -883,6 +897,68 @@ int bedins_index_entry_info(const bedins_engine_t *engine,
     return 0;
 }
 
+uint32_t bedins_index_entry_id(const bedins_engine_t *engine, size_t idx) {
+    if (engine == NULL || idx >= engine->index_count) return 0;
+    return engine->index[idx].bedcode_id;
+}
+
+static void flatten_node(const rt_node_t *n, bedins_parsed_t *out) {
+    for (size_t i = 0; i < n->field_count && out->field_count < BEDINS_MAX_FIELDS; i++) {
+        bedins_flat_field_t *dst = &out->fields[out->field_count++];
+        snprintf(dst->layer, sizeof(dst->layer), "%s", n->layer);
+        snprintf(dst->key, sizeof(dst->key), "%s", n->fields[i].key);
+        snprintf(dst->value, sizeof(dst->value), "%s", n->fields[i].value);
+        dst->offset = n->fields[i].offset;
+        dst->length = n->fields[i].length;
+    }
+    for (size_t i = 0; i < n->child_count; i++) {
+        flatten_node(n->children[i], out);
+    }
+}
+
+int bedins_parse_packet(const bedins_engine_t *engine,
+                        const uint8_t *data,
+                        size_t len,
+                        const char *link_name,
+                        bedins_parsed_t *out) {
+    if (engine == NULL || data == NULL || out == NULL) {
+        return -1;
+    }
+    memset(out, 0, sizeof(*out));
+
+    rt_ctx_t ctx;
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.engine = engine;
+    ctx.data = data;
+    ctx.len = len;
+    ctx.big_endian = 1;
+    snprintf(ctx.highest_proto, sizeof(ctx.highest_proto), "UNKNOWN");
+    var_set_str(&ctx, "link", (link_name != NULL) ? link_name : "UNKNOWN");
+
+    rt_node_t *root = rt_node_new("Frame", "FRAME", "<packet>", 0);
+    if (root == NULL) return -1;
+    root->length = len;
+
+    size_t fidx = 0, pidx = 0;
+    if (link_name != NULL && index_lookup(engine, "link", 1, 0, link_name, &fidx, &pidx)) {
+        exec_protocol(&ctx, fidx, pidx, root);
+    } else if (index_lookup_bytes(engine, data, len, 0, &fidx, &pidx)) {
+        exec_protocol(&ctx, fidx, pidx, root);
+    }
+
+    out->bedcode_id = ctx.highest_id;
+    out->bedcode_id_count = ctx.stack_id_count;
+    memcpy(out->bedcode_ids, ctx.stack_ids, ctx.stack_id_count * sizeof(uint32_t));
+    snprintf(out->protocol, sizeof(out->protocol), "%s", ctx.highest_proto);
+    snprintf(out->summary, sizeof(out->summary), "%s",
+             ctx.summary[0] ? ctx.summary : ctx.highest_proto);
+    out->truncated = ctx.truncated;
+    flatten_node(root, out);
+
+    rt_node_free(root);
+    return 0;
+}
+
 int bedins_parse_to_json(const bedins_engine_t *engine,
                          const uint8_t *data,
                          size_t len,
@@ -920,7 +996,12 @@ int bedins_parse_to_json(const bedins_engine_t *engine,
 
     jbuf_t jb;
     jb_init(&jb);
-    jb_str(&jb, "{\"protocol\":");
+    jb_fmt(&jb, "{\"bedcode_id\":%u,\"bedcode_ids\":[", (unsigned)ctx.highest_id);
+    for (size_t i = 0; i < ctx.stack_id_count; i++) {
+        if (i > 0) jb_ch(&jb, ',');
+        jb_fmt(&jb, "%u", (unsigned)ctx.stack_ids[i]);
+    }
+    jb_str(&jb, "],\"protocol\":");
     jb_json_str(&jb, ctx.highest_proto);
     jb_fmt(&jb, ",\"length\":%zu,\"truncated\":%s,\"summary\":",
            len, ctx.truncated ? "true" : "false");
