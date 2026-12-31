@@ -11,14 +11,16 @@
 #define ETHERTYPE_ARP   0x0806
 #define ETHERTYPE_VLAN  0x8100
 #define ETHERTYPE_IPV6  0x86DD
+#define ETHERTYPE_EAPOL 0x888E
 
 static const char *ethertype_name(uint16_t ethertype) {
     switch (ethertype) {
-        case ETHERTYPE_IPV4: return "IPv4";
-        case ETHERTYPE_ARP:  return "ARP";
-        case ETHERTYPE_VLAN: return "VLAN";
-        case ETHERTYPE_IPV6: return "IPv6";
-        default:             return "Other";
+        case ETHERTYPE_IPV4:  return "IPv4";
+        case ETHERTYPE_ARP:   return "ARP";
+        case ETHERTYPE_VLAN:  return "VLAN";
+        case ETHERTYPE_IPV6:  return "IPv6";
+        case ETHERTYPE_EAPOL: return "EAPOL";
+        default:              return "Other";
     }
 }
 
@@ -47,6 +49,9 @@ void bedcode_dispatch_ethertype(uint16_t ethertype,
             break;
         case ETHERTYPE_ARP:
             bedcode_decode_arp(data + offset, len - offset, out);
+            break;
+        case ETHERTYPE_EAPOL:
+            bedcode_decode_eapol(data, len, offset, out);
             break;
         default:
             bedcode_set_proto(out, "ETH");

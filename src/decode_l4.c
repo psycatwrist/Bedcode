@@ -109,6 +109,7 @@ void bedcode_decode_tcp(const uint8_t *data, size_t len, size_t offset, bedcode_
 
     if (out->payload_len > 0) {
         bedcode_add_field(out, "PAYLOAD", "Length", "%zu bytes", out->payload_len);
+        bedcode_decode_l7_tcp(data, len, out->payload_offset, src_port, dst_port, out);
     }
 }
 
@@ -140,6 +141,7 @@ void bedcode_decode_udp(const uint8_t *data, size_t len, size_t offset, bedcode_
 
     if (out->payload_len > 0) {
         bedcode_add_field(out, "PAYLOAD", "Length", "%zu bytes", out->payload_len);
+        bedcode_decode_l7_udp(data, len, out->payload_offset, src_port, dst_port, out);
     }
 }
 

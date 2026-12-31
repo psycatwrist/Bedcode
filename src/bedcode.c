@@ -33,6 +33,33 @@ void bedcode_format_ipv6(const uint8_t *ip, char *buf, size_t len) {
     }
 }
 
+void bedcode_format_hex(const uint8_t *bytes, size_t n, char *buf, size_t buf_size) {
+    if (buf == NULL || buf_size == 0) {
+        return;
+    }
+    size_t pos = 0;
+    for (size_t i = 0; i < n && pos + 2 < buf_size; i++) {
+        int written = snprintf(buf + pos, buf_size - pos, "%02x", bytes[i]);
+        if (written < 0) {
+            break;
+        }
+        pos += (size_t)written;
+    }
+    buf[pos] = '\0';
+}
+
+void bedcode_format_ascii_safe(const uint8_t *bytes, size_t n, char *buf, size_t buf_size) {
+    if (buf == NULL || buf_size == 0) {
+        return;
+    }
+    size_t pos = 0;
+    for (size_t i = 0; i < n && pos + 1 < buf_size; i++) {
+        uint8_t c = bytes[i];
+        buf[pos++] = (c >= 32 && c <= 126) ? (char)c : '.';
+    }
+    buf[pos] = '\0';
+}
+
 bedcode_link_t bedcode_link_from_name(const char *datalink_name) {
     if (datalink_name == NULL) {
         return BEDCODE_LINK_UNKNOWN;
@@ -45,6 +72,9 @@ bedcode_link_t bedcode_link_from_name(const char *datalink_name) {
     }
     if (strcmp(datalink_name, "RAW") == 0 || strcmp(datalink_name, "RAWIP") == 0) {
         return BEDCODE_LINK_RAW;
+    }
+    if (strcmp(datalink_name, "IEEE802_11_RADIO") == 0) {
+        return BEDCODE_LINK_RADIOTAP;
     }
     return BEDCODE_LINK_UNKNOWN;
 }
@@ -148,6 +178,9 @@ int bedcode_decode(const uint8_t *data,
             break;
         case BEDCODE_LINK_LINUX_SLL:
             bedcode_decode_linux_sll(data, len, out);
+            break;
+        case BEDCODE_LINK_RADIOTAP:
+            bedcode_decode_radiotap(data, len, out);
             break;
         case BEDCODE_LINK_RAW:
             if (len >= 1) {

@@ -8,13 +8,13 @@
 extern "C" {
 #endif
 
-#define BEDCODE_MAX_FIELDS  32
+#define BEDCODE_MAX_FIELDS  64
 #define BEDCODE_LAYER_LEN   16
 #define BEDCODE_KEY_LEN     32
-#define BEDCODE_VALUE_LEN   96
+#define BEDCODE_VALUE_LEN   128
 #define BEDCODE_ADDR_LEN    46
 #define BEDCODE_PROTO_LEN   16
-#define BEDCODE_SUMMARY_LEN 160
+#define BEDCODE_SUMMARY_LEN 192
 
 /**
  * Link-layer framing types understood by bedcode.
@@ -24,7 +24,8 @@ typedef enum bedcode_link {
     BEDCODE_LINK_UNKNOWN   = 0,
     BEDCODE_LINK_ETHERNET  = 1,
     BEDCODE_LINK_RAW       = 2,
-    BEDCODE_LINK_LINUX_SLL = 3
+    BEDCODE_LINK_LINUX_SLL = 3,
+    BEDCODE_LINK_RADIOTAP  = 4
 } bedcode_link_t;
 
 /**
