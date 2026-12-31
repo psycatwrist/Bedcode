@@ -6,6 +6,7 @@
 #define BI_IDENT_LEN  48
 #define BI_LABEL_LEN  64
 #define BI_PATH_LEN   256
+#define BI_URL_LEN    512
 #define BI_TMPL_LEN   192
 
 typedef enum bi_cmp_op {
@@ -143,8 +144,17 @@ typedef struct bi_protocol {
     bi_block_t body;
 } bi_protocol_t;
 
+typedef struct bi_fetch {
+    char url[BI_URL_LEN];
+    char dest[BI_PATH_LEN];
+    int do_sync;                  /* 1 = save and immediately index into engine */
+} bi_fetch_t;
+
 typedef struct bi_file {
     char path[BI_PATH_LEN];
+    bi_fetch_t *fetches;
+    size_t fetch_count;
+    size_t fetch_cap;
     bi_protocol_t *protos;
     size_t proto_count;
     size_t proto_cap;
@@ -173,6 +183,11 @@ struct bedins_engine {
     bi_index_entry_t *index;
     size_t index_count;
     size_t index_cap;
+
+    char base_dir[BI_PATH_LEN];
+    int fetch_enabled;
+    int fetch_depth;
+    size_t fetched_count;
 };
 
 /* Parser (bedins_parse.c) */

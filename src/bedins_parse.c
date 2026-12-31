@@ -745,6 +745,10 @@ void bi_free_block(bi_block_t *blk) {
 
 void bi_free_file(bi_file_t *file) {
     if (file == NULL) return;
+    free(file->fetches);
+    file->fetches = NULL;
+    file->fetch_count = 0;
+    file->fetch_cap = 0;
     for (size_t i = 0; i < file->proto_count; i++) {
         free(file->protos[i].whens);
         bi_free_block(&file->protos[i].body);
@@ -794,8 +798,66 @@ int bi_parse_file(const char *path, bi_file_t *out_file, char *errbuf, size_t er
     advance(&ps);
 
     while (ps.cur.kind != TOK_EOF && ps.cur.kind != TOK_ERR) {
+        /* Top-level remote directive:
+           download "https://..." save "IP/TCP/FTP/ftp.bedins" [sync|nosync]
+           fetch    "https://..." to   "IP/TCP/SSH/ssh.bedins" [sync|nosync] */
+        if (ps.cur.kind == TOK_IDENT &&
+            (strcmp(ps.cur.text, "download") == 0 || strcmp(ps.cur.text, "fetch") == 0)) {
+            bi_fetch_t fe;
+            memset(&fe, 0, sizeof(fe));
+            fe.do_sync = 1; /* sync immediately into bedcode by default */
+            advance(&ps);
+
+            if (expect(&ps, TOK_STRING, "download URL string") != 0) {
+                bi_free_file(out_file);
+                free(src);
+                return -1;
+            }
+            copy_str(fe.url, sizeof(fe.url), ps.cur.text);
+            advance(&ps);
+
+            if (ps.cur.kind != TOK_IDENT ||
+                (strcmp(ps.cur.text, "save") != 0 && strcmp(ps.cur.text, "to") != 0)) {
+                lex_err(&ps.lx, ps.cur.line, "expected 'save' or 'to' after download URL");
+                bi_free_file(out_file);
+                free(src);
+                return -1;
+            }
+            advance(&ps);
+
+            if (expect(&ps, TOK_STRING, "destination relative .bedins path") != 0) {
+                bi_free_file(out_file);
+                free(src);
+                return -1;
+            }
+            copy_str(fe.dest, sizeof(fe.dest), ps.cur.text);
+            advance(&ps);
+
+            if (ps.cur.kind == TOK_IDENT && strcmp(ps.cur.text, "sync") == 0) {
+                fe.do_sync = 1;
+                advance(&ps);
+            } else if (ps.cur.kind == TOK_IDENT && strcmp(ps.cur.text, "nosync") == 0) {
+                fe.do_sync = 0;
+                advance(&ps);
+            }
+
+            if (out_file->fetch_count >= out_file->fetch_cap) {
+                size_t ncap = (out_file->fetch_cap == 0) ? 4 : out_file->fetch_cap * 2;
+                bi_fetch_t *nf = realloc(out_file->fetches, ncap * sizeof(*nf));
+                if (nf == NULL) {
+                    bi_free_file(out_file);
+                    free(src);
+                    return -1;
+                }
+                out_file->fetches = nf;
+                out_file->fetch_cap = ncap;
+            }
+            out_file->fetches[out_file->fetch_count++] = fe;
+            continue;
+        }
+
         if (ps.cur.kind != TOK_IDENT || strcmp(ps.cur.text, "protocol") != 0) {
-            lex_err(&ps.lx, ps.cur.line, "expected 'protocol' definition");
+            lex_err(&ps.lx, ps.cur.line, "expected 'protocol', 'download', or 'fetch'");
             bi_free_file(out_file);
             free(src);
             return -1;

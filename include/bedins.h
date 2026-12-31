@@ -29,7 +29,27 @@ bedins_engine_t *bedins_create(void);
 void bedins_destroy(bedins_engine_t *engine);
 
 /**
+ * Sets the base directory where `.bedins` `download`/`fetch` directives save
+ * downloaded files. Defaults to the directory containing the loaded manifest
+ * file (or `bedins_lib` if loading a directory).
+ */
+int bedins_set_base_dir(bedins_engine_t *engine, const char *dir_path);
+
+/**
+ * Enables (1, default) or disables (0) execution of `download`/`fetch`
+ * directives during bedins_add_file() / bedins_add_dir().
+ */
+void bedins_set_fetch_enabled(bedins_engine_t *engine, int enabled);
+
+/**
+ * Returns the number of remote `.bedins` files downloaded during this session.
+ */
+size_t bedins_fetched_count(const bedins_engine_t *engine);
+
+/**
  * Loads and indexes a single .bedins instruction file.
+ * Executes any top-level `download`/`fetch` directives (if enabled), saving
+ * files under the base directory and syncing them into the engine.
  * Returns 0 on success, or -1 on error (details in `errbuf`).
  */
 int bedins_add_file(bedins_engine_t *engine,
