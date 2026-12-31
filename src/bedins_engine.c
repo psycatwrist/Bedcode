@@ -496,8 +496,13 @@ static void exec_block(rt_ctx_t *ctx, const bi_block_t *blk, rt_node_t *node,
             if (index_lookup(ctx->engine, st->next_key, 0, val, "", &fidx, &pidx)) {
                 exec_protocol(ctx, fidx, pidx, node);
             } else if (strcmp(st->next_key, "port") == 0) {
-                /* Fall back to byte/hex/ASCII magic rules for payload (e.g. HTTP, SSH, TLS). */
-                if (index_lookup_bytes(ctx->engine, ctx->data, ctx->len, ctx->offset, &fidx, &pidx)) {
+                /* For server replies (e.g. DNS 53->ephemeral, NTP 123->ephemeral), try src_port. */
+                uint64_t sport = get_num_var(ctx, "src_port");
+                if (sport != 0 && sport != val &&
+                    index_lookup(ctx->engine, "port", 0, sport, "", &fidx, &pidx)) {
+                    exec_protocol(ctx, fidx, pidx, node);
+                } else if (index_lookup_bytes(ctx->engine, ctx->data, ctx->len, ctx->offset, &fidx, &pidx)) {
+                    /* Fall back to byte/hex/ASCII magic rules for payload (e.g. HTTP, SSH, TLS). */
                     exec_protocol(ctx, fidx, pidx, node);
                 }
             }

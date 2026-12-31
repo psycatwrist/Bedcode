@@ -95,7 +95,7 @@ uint32_t bedins_index_entry_id(const bedins_engine_t *engine, size_t idx);
 
 /**
  * Lightweight parsed packet representation returned by bedins_parse_packet()
- * for direct consumption by C or embedded scripting (e.g. Lua) without
+ * for direct consumption by C or embedded scripting (e.g. bedpy / Python 3) without
  * re-parsing JSON.
  */
 #define BEDINS_MAX_STACK_IDS 12
