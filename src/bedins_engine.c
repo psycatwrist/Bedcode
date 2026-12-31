@@ -1,0 +1,855 @@
+#define _DEFAULT_SOURCE
+
+#include "bedins_ast.h"
+#include "decode_internal.h"
+
+#include <dirent.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* ---------------- Small dynamic buffer for JSON output ---------------- */
+
+typedef struct jbuf {
+    char *data;
+    size_t len;
+    size_t cap;
+    int oom;
+} jbuf_t;
+
+static void jb_init(jbuf_t *jb) {
+    jb->data = NULL;
+    jb->len = 0;
+    jb->cap = 0;
+    jb->oom = 0;
+}
+
+static int jb_reserve(jbuf_t *jb, size_t extra) {
+    if (jb->oom) return 0;
+    size_t need = jb->len + extra + 1;
+    if (need <= jb->cap) return 1;
+    size_t ncap = (jb->cap == 0) ? 1024 : jb->cap;
+    while (ncap < need) ncap *= 2;
+    char *nd = realloc(jb->data, ncap);
+    if (nd == NULL) {
+        jb->oom = 1;
+        return 0;
+    }
+    jb->data = nd;
+    jb->cap = ncap;
+    return 1;
+}
+
+static void jb_mem(jbuf_t *jb, const char *s, size_t n) {
+    if (n == 0 || !jb_reserve(jb, n)) return;
+    memcpy(jb->data + jb->len, s, n);
+    jb->len += n;
+    jb->data[jb->len] = '\0';
+}
+
+static void jb_str(jbuf_t *jb, const char *s) {
+    if (s != NULL) jb_mem(jb, s, strlen(s));
+}
+
+static void jb_ch(jbuf_t *jb, char c) {
+    jb_mem(jb, &c, 1);
+}
+
+static void jb_fmt(jbuf_t *jb, const char *fmt, ...) {
+    if (jb->oom) return;
+    va_list args;
+    va_start(args, fmt);
+    int n = vsnprintf(NULL, 0, fmt, args);
+    va_end(args);
+    if (n < 0 || !jb_reserve(jb, (size_t)n)) return;
+    va_start(args, fmt);
+    vsnprintf(jb->data + jb->len, (size_t)n + 1, fmt, args);
+    va_end(args);
+    jb->len += (size_t)n;
+}
+
+static void jb_json_str(jbuf_t *jb, const char *s) {
+    jb_ch(jb, '"');
+    if (s != NULL) {
+        for (const unsigned char *p = (const unsigned char *)s; *p != '\0'; p++) {
+            switch (*p) {
+                case '"':  jb_str(jb, "\\\""); break;
+                case '\\': jb_str(jb, "\\\\"); break;
+                case '\b': jb_str(jb, "\\b"); break;
+                case '\f': jb_str(jb, "\\f"); break;
+                case '\n': jb_str(jb, "\\n"); break;
+                case '\r': jb_str(jb, "\\r"); break;
+                case '\t': jb_str(jb, "\\t"); break;
+                default:
+                    if (*p < 0x20) jb_fmt(jb, "\\u%04x", *p);
+                    else jb_ch(jb, (char)*p);
+                    break;
+            }
+        }
+    }
+    jb_ch(jb, '"');
+}
+
+/* ---------------- Runtime Variables & Node Tree ---------------- */
+
+#define BI_MAX_VARS  64
+#define BI_MAX_DEPTH 8
+
+typedef struct rt_var {
+    char name[BI_IDENT_LEN];
+    int is_str;
+    uint64_t num;
+    char str[128];
+} rt_var_t;
+
+typedef struct rt_field {
+    char key[BI_IDENT_LEN];
+    char label[BI_LABEL_LEN];
+    char value[160];
+    size_t offset;
+    size_t length;
+} rt_field_t;
+
+typedef struct rt_node rt_node_t;
+struct rt_node {
+    char name[BI_LABEL_LEN];
+    char layer[BI_IDENT_LEN];
+    char source[BI_PATH_LEN];
+    size_t offset;
+    size_t length;
+
+    rt_field_t *fields;
+    size_t field_count;
+    size_t field_cap;
+
+    rt_node_t **children;
+    size_t child_count;
+    size_t child_cap;
+};
+
+typedef struct rt_ctx {
+    const bedins_engine_t *engine;
+    const uint8_t *data;
+    size_t len;
+    size_t offset;
+    int big_endian;
+    int truncated;
+    int depth;
+
+    rt_var_t vars[BI_MAX_VARS];
+    size_t var_count;
+
+    char highest_proto[BI_IDENT_LEN];
+    char summary[256];
+} rt_ctx_t;
+
+static void rt_node_free(rt_node_t *n) {
+    if (n == NULL) return;
+    free(n->fields);
+    for (size_t i = 0; i < n->child_count; i++) {
+        rt_node_free(n->children[i]);
+    }
+    free(n->children);
+    free(n);
+}
+
+static rt_node_t *rt_node_new(const char *name, const char *layer, const char *source, size_t offset) {
+    rt_node_t *n = calloc(1, sizeof(*n));
+    if (n == NULL) return NULL;
+    snprintf(n->name, sizeof(n->name), "%s", name ? name : "");
+    snprintf(n->layer, sizeof(n->layer), "%s", layer ? layer : "");
+    snprintf(n->source, sizeof(n->source), "%s", source ? source : "");
+    n->offset = offset;
+    return n;
+}
+
+static void rt_node_add_field(rt_node_t *n, const char *key, const char *label,
+                              const char *val, size_t off, size_t len) {
+    if (n->field_count >= n->field_cap) {
+        size_t ncap = (n->field_cap == 0) ? 12 : n->field_cap * 2;
+        rt_field_t *nf = realloc(n->fields, ncap * sizeof(*nf));
+        if (nf == NULL) return;
+        n->fields = nf;
+        n->field_cap = ncap;
+    }
+    rt_field_t *f = &n->fields[n->field_count++];
+    snprintf(f->key, sizeof(f->key), "%s", key ? key : "");
+    snprintf(f->label, sizeof(f->label), "%s", label ? label : "");
+    snprintf(f->value, sizeof(f->value), "%s", val ? val : "");
+    f->offset = off;
+    f->length = len;
+}
+
+static void rt_node_add_child(rt_node_t *parent, rt_node_t *child) {
+    if (parent->child_count >= parent->child_cap) {
+        size_t ncap = (parent->child_cap == 0) ? 4 : parent->child_cap * 2;
+        rt_node_t **nc = realloc(parent->children, ncap * sizeof(*nc));
+        if (nc == NULL) {
+            rt_node_free(child);
+            return;
+        }
+        parent->children = nc;
+        parent->child_cap = ncap;
+    }
+    parent->children[parent->child_count++] = child;
+}
+
+static void var_set_num(rt_ctx_t *ctx, const char *name, uint64_t val, const char *str_val) {
+    for (size_t i = 0; i < ctx->var_count; i++) {
+        if (strcmp(ctx->vars[i].name, name) == 0) {
+            ctx->vars[i].is_str = 0;
+            ctx->vars[i].num = val;
+            if (str_val != NULL) {
+                snprintf(ctx->vars[i].str, sizeof(ctx->vars[i].str), "%s", str_val);
+            }
+            return;
+        }
+    }
+    if (ctx->var_count < BI_MAX_VARS) {
+        rt_var_t *v = &ctx->vars[ctx->var_count++];
+        snprintf(v->name, sizeof(v->name), "%s", name);
+        v->is_str = 0;
+        v->num = val;
+        snprintf(v->str, sizeof(v->str), "%s", str_val ? str_val : "");
+    }
+}
+
+static void var_set_str(rt_ctx_t *ctx, const char *name, const char *val) {
+    for (size_t i = 0; i < ctx->var_count; i++) {
+        if (strcmp(ctx->vars[i].name, name) == 0) {
+            ctx->vars[i].is_str = 1;
+            ctx->vars[i].num = 0;
+            snprintf(ctx->vars[i].str, sizeof(ctx->vars[i].str), "%s", val ? val : "");
+            return;
+        }
+    }
+    if (ctx->var_count < BI_MAX_VARS) {
+        rt_var_t *v = &ctx->vars[ctx->var_count++];
+        snprintf(v->name, sizeof(v->name), "%s", name);
+        v->is_str = 1;
+        v->num = 0;
+        snprintf(v->str, sizeof(v->str), "%s", val ? val : "");
+    }
+}
+
+static const rt_var_t *var_find(const rt_ctx_t *ctx, const char *name) {
+    if (strcmp(name, "avail") == 0) {
+        return NULL; /* handled dynamically */
+    }
+    for (size_t i = 0; i < ctx->var_count; i++) {
+        if (strcmp(ctx->vars[i].name, name) == 0) {
+            return &ctx->vars[i];
+        }
+    }
+    return NULL;
+}
+
+static uint64_t get_num_var(const rt_ctx_t *ctx, const char *name) {
+    if (strcmp(name, "avail") == 0) {
+        return (ctx->len > ctx->offset) ? (uint64_t)(ctx->len - ctx->offset) : 0;
+    }
+    if (strcmp(name, "offset") == 0) {
+        return (uint64_t)ctx->offset;
+    }
+    if (strcmp(name, "len") == 0) {
+        return (uint64_t)ctx->len;
+    }
+    const rt_var_t *v = var_find(ctx, name);
+    return (v != NULL) ? v->num : 0;
+}
+
+static uint64_t eval_expr(const rt_ctx_t *ctx, const bi_expr_t *ex) {
+    if (ex->has_literal) return ex->literal;
+    uint64_t lhs = get_num_var(ctx, ex->var);
+    if (!ex->has_op) return lhs;
+    uint64_t rhs = (ex->rhs_var[0] != '\0') ? get_num_var(ctx, ex->rhs_var) : (uint64_t)ex->rhs;
+    switch (ex->op) {
+        case '+': return lhs + rhs;
+        case '-': return (lhs >= rhs) ? (lhs - rhs) : 0;
+        case '*': return lhs * rhs;
+        case '/': return (rhs != 0) ? (lhs / rhs) : 0;
+        case '&': return lhs & rhs;
+        default:  return lhs;
+    }
+}
+
+static int eval_cond(const rt_ctx_t *ctx, const bi_cond_t *c) {
+    if (c->is_string) {
+        const rt_var_t *v = var_find(ctx, c->key);
+        const char *actual = (v != NULL) ? v->str : "";
+        int eq = (strcmp(actual, c->str_val) == 0);
+        return (c->op == BI_OP_NE) ? !eq : eq;
+    }
+
+    uint64_t actual = get_num_var(ctx, c->key);
+    switch (c->op) {
+        case BI_OP_EQ:     return actual == c->num_val;
+        case BI_OP_NE:     return actual != c->num_val;
+        case BI_OP_LT:     return actual <  c->num_val;
+        case BI_OP_LE:     return actual <= c->num_val;
+        case BI_OP_GT:     return actual >  c->num_val;
+        case BI_OP_GE:     return actual >= c->num_val;
+        case BI_OP_BIT_NZ: return (actual & c->mask) != 0;
+        case BI_OP_BIT_Z:  return (actual & c->mask) == 0;
+        default:           return 0;
+    }
+}
+
+static void render_summary(const rt_ctx_t *ctx, const char *tmpl, char *out, size_t out_size) {
+    size_t op = 0;
+    for (size_t i = 0; tmpl[i] != '\0' && op + 1 < out_size; i++) {
+        if (tmpl[i] == '{') {
+            const char *end = strchr(tmpl + i + 1, '}');
+            if (end != NULL) {
+                char key[BI_IDENT_LEN];
+                size_t klen = (size_t)(end - (tmpl + i + 1));
+                if (klen >= sizeof(key)) klen = sizeof(key) - 1;
+                memcpy(key, tmpl + i + 1, klen);
+                key[klen] = '\0';
+                const rt_var_t *v = var_find(ctx, key);
+                const char *rep = (v != NULL) ? v->str : "";
+                int w = snprintf(out + op, out_size - op, "%s", rep);
+                if (w > 0) op += (size_t)w;
+                if (op >= out_size) op = out_size - 1;
+                i = (size_t)(end - tmpl);
+                continue;
+            }
+        }
+        out[op++] = tmpl[i];
+    }
+    out[op] = '\0';
+}
+
+/* ---------------- Dispatch Index Lookup ---------------- */
+
+static int index_lookup(const bedins_engine_t *eng,
+                        const char *key,
+                        int is_string,
+                        uint64_t num_val,
+                        const char *str_val,
+                        size_t *out_file_idx,
+                        size_t *out_proto_idx) {
+    for (size_t i = 0; i < eng->index_count; i++) {
+        const bi_index_entry_t *e = &eng->index[i];
+        if (strcmp(e->cond_key, key) != 0) continue;
+        if (e->op != BI_OP_EQ) continue;
+        if (e->is_string != is_string) continue;
+        if (is_string) {
+            if (strcmp(e->str_val, str_val) != 0) continue;
+        } else {
+            if (e->num_val != num_val) continue;
+        }
+        *out_file_idx = e->file_idx;
+        *out_proto_idx = e->proto_idx;
+        return 1;
+    }
+    return 0;
+}
+
+static void format_int_value(const bi_stmt_t *st, uint64_t val, int is_signed,
+                             int64_t sval, char *out, size_t out_size) {
+    if (st->flag_count > 0) {
+        size_t pos = 0;
+        out[0] = '\0';
+        for (size_t i = 0; i < st->flag_count; i++) {
+            if ((val & st->flags[i].key) != 0) {
+                int w = snprintf(out + pos, out_size - pos, "%s%s",
+                                 (pos > 0) ? ", " : "", st->flags[i].label);
+                if (w > 0) pos += (size_t)w;
+                if (pos >= out_size) break;
+            }
+        }
+        if (pos == 0) snprintf(out, out_size, "None (0x%llx)", (unsigned long long)val);
+        return;
+    }
+    if (st->enum_count > 0) {
+        for (size_t i = 0; i < st->enum_count; i++) {
+            if (st->enums[i].key == val) {
+                snprintf(out, out_size, "%s (%llu)",
+                         st->enums[i].label, (unsigned long long)val);
+                return;
+            }
+        }
+    }
+    if (st->fmt == BI_FMT_HEX) {
+        if (st->ftype == BI_FT_U8) snprintf(out, out_size, "0x%02llx", (unsigned long long)val);
+        else if (st->ftype == BI_FT_U16) snprintf(out, out_size, "0x%04llx", (unsigned long long)val);
+        else if (st->ftype == BI_FT_U32) snprintf(out, out_size, "0x%08llx", (unsigned long long)val);
+        else snprintf(out, out_size, "0x%llx", (unsigned long long)val);
+    } else if (st->fmt == BI_FMT_BIN) {
+        int bits = (st->ftype == BI_FT_U8) ? 8 : (st->ftype == BI_FT_U16) ? 16 : 32;
+        size_t p = 0;
+        for (int b = bits - 1; b >= 0 && p + 1 < out_size; b--) {
+            out[p++] = ((val >> b) & 1u) ? '1' : '0';
+        }
+        out[p] = '\0';
+    } else if (is_signed) {
+        snprintf(out, out_size, "%lld", (long long)sval);
+    } else {
+        snprintf(out, out_size, "%llu", (unsigned long long)val);
+    }
+}
+
+static void exec_protocol(rt_ctx_t *ctx, size_t file_idx, size_t proto_idx, rt_node_t *parent);
+
+static void exec_block(rt_ctx_t *ctx, const bi_block_t *blk, rt_node_t *node,
+                       const char *source_path) {
+    for (size_t i = 0; i < blk->count; i++) {
+        const bi_stmt_t *st = &blk->items[i];
+
+        if (st->kind == BI_STMT_SKIP) {
+            size_t n = (size_t)eval_expr(ctx, &st->move_expr);
+            ctx->offset = (ctx->offset + n <= ctx->len) ? (ctx->offset + n) : ctx->len;
+            continue;
+        }
+        if (st->kind == BI_STMT_SEEK) {
+            size_t target = (size_t)eval_expr(ctx, &st->move_expr);
+            ctx->offset = (target <= ctx->len) ? target : ctx->len;
+            continue;
+        }
+        if (st->kind == BI_STMT_IF) {
+            if (eval_cond(ctx, &st->cond)) {
+                exec_block(ctx, &st->then_body, node, source_path);
+            } else if (st->else_body.count > 0) {
+                exec_block(ctx, &st->else_body, node, source_path);
+            }
+            continue;
+        }
+        if (st->kind == BI_STMT_WHILE) {
+            for (int iter = 0; iter < 64 && eval_cond(ctx, &st->cond); iter++) {
+                size_t before = ctx->offset;
+                exec_block(ctx, &st->then_body, node, source_path);
+                if (ctx->offset <= before) break; /* safety: prevent infinite loops */
+            }
+            continue;
+        }
+        if (st->kind == BI_STMT_GROUP) {
+            size_t gstart = ctx->offset;
+            rt_node_t *child = rt_node_new(st->group_name, st->group_name, source_path, gstart);
+            if (child != NULL) {
+                exec_block(ctx, &st->group_body, child, source_path);
+                child->length = (ctx->offset >= gstart) ? (ctx->offset - gstart) : 0;
+                rt_node_add_child(node, child);
+            }
+            continue;
+        }
+        if (st->kind == BI_STMT_NEXT) {
+            if (ctx->depth >= BI_MAX_DEPTH) continue;
+            uint64_t val = eval_expr(ctx, &st->next_expr);
+            var_set_num(ctx, st->next_key, val, NULL);
+            size_t fidx = 0, pidx = 0;
+            if (index_lookup(ctx->engine, st->next_key, 0, val, "", &fidx, &pidx)) {
+                exec_protocol(ctx, fidx, pidx, node);
+            }
+            continue;
+        }
+
+        /* BI_STMT_FIELD */
+        size_t foff = ctx->offset;
+        size_t flen = 0;
+        char val_str[160];
+        val_str[0] = '\0';
+
+        if (st->ftype == BI_FT_BITS) {
+            uint64_t src = get_num_var(ctx, st->val_expr.var);
+            uint64_t mask = (st->bit_width >= 64) ? ~0ULL : ((1ULL << st->bit_width) - 1ULL);
+            uint64_t val = (src >> st->bit_shift) & mask;
+            format_int_value(st, val, 0, 0, val_str, sizeof(val_str));
+            var_set_num(ctx, st->name, val, val_str);
+            rt_node_add_field(node, st->name, st->label, val_str, foff, 0);
+            continue;
+        }
+        if (st->ftype == BI_FT_EXPR) {
+            uint64_t val = eval_expr(ctx, &st->val_expr);
+            format_int_value(st, val, 0, 0, val_str, sizeof(val_str));
+            var_set_num(ctx, st->name, val, val_str);
+            rt_node_add_field(node, st->name, st->label, val_str, foff, 0);
+            continue;
+        }
+
+        switch (st->ftype) {
+            case BI_FT_U8:
+            case BI_FT_I8:
+                flen = 1; break;
+            case BI_FT_U16:
+            case BI_FT_I16:
+                flen = 2; break;
+            case BI_FT_U32:
+            case BI_FT_I32:
+            case BI_FT_IPV4:
+                flen = 4; break;
+            case BI_FT_U64:
+                flen = 8; break;
+            case BI_FT_MAC:
+                flen = 6; break;
+            case BI_FT_IPV6:
+                flen = 16; break;
+            case BI_FT_BYTES:
+            case BI_FT_ASCII:
+                flen = st->has_len_expr ? (size_t)eval_expr(ctx, &st->len_expr) : 1;
+                break;
+            case BI_FT_REST:
+                flen = (ctx->len > ctx->offset) ? (ctx->len - ctx->offset) : 0;
+                break;
+            default:
+                flen = 0; break;
+        }
+
+        if (foff + flen > ctx->len) {
+            ctx->truncated = 1;
+            rt_node_add_field(node, st->name, st->label, "<truncated>", foff,
+                              (ctx->len > foff) ? (ctx->len - foff) : 0);
+            ctx->offset = ctx->len;
+            return;
+        }
+
+        const uint8_t *p = ctx->data + foff;
+        switch (st->ftype) {
+            case BI_FT_U8: {
+                uint64_t v = p[0];
+                format_int_value(st, v, 0, 0, val_str, sizeof(val_str));
+                var_set_num(ctx, st->name, v, val_str);
+                break;
+            }
+            case BI_FT_I8: {
+                int64_t sv = (int8_t)p[0];
+                format_int_value(st, (uint64_t)(uint8_t)p[0], 1, sv, val_str, sizeof(val_str));
+                var_set_num(ctx, st->name, (uint64_t)sv, val_str);
+                break;
+            }
+            case BI_FT_U16: {
+                uint64_t v = ctx->big_endian ? bedcode_read_u16(p) : bedcode_read_u16_le(p);
+                format_int_value(st, v, 0, 0, val_str, sizeof(val_str));
+                var_set_num(ctx, st->name, v, val_str);
+                break;
+            }
+            case BI_FT_I16: {
+                uint16_t raw = ctx->big_endian ? bedcode_read_u16(p) : bedcode_read_u16_le(p);
+                int64_t sv = (int16_t)raw;
+                format_int_value(st, raw, 1, sv, val_str, sizeof(val_str));
+                var_set_num(ctx, st->name, (uint64_t)sv, val_str);
+                break;
+            }
+            case BI_FT_U32: {
+                uint64_t v = ctx->big_endian ? bedcode_read_u32(p) : bedcode_read_u32_le(p);
+                format_int_value(st, v, 0, 0, val_str, sizeof(val_str));
+                var_set_num(ctx, st->name, v, val_str);
+                break;
+            }
+            case BI_FT_I32: {
+                uint32_t raw = ctx->big_endian ? bedcode_read_u32(p) : bedcode_read_u32_le(p);
+                int64_t sv = (int32_t)raw;
+                format_int_value(st, raw, 1, sv, val_str, sizeof(val_str));
+                var_set_num(ctx, st->name, (uint64_t)sv, val_str);
+                break;
+            }
+            case BI_FT_U64: {
+                uint64_t v = ctx->big_endian ? bedcode_read_u64(p) : bedcode_read_u64_le(p);
+                format_int_value(st, v, 0, 0, val_str, sizeof(val_str));
+                var_set_num(ctx, st->name, v, val_str);
+                break;
+            }
+            case BI_FT_MAC:
+                bedcode_format_mac(p, val_str, sizeof(val_str));
+                var_set_str(ctx, st->name, val_str);
+                break;
+            case BI_FT_IPV4:
+                bedcode_format_ipv4(p, val_str, sizeof(val_str));
+                var_set_str(ctx, st->name, val_str);
+                break;
+            case BI_FT_IPV6:
+                bedcode_format_ipv6(p, val_str, sizeof(val_str));
+                var_set_str(ctx, st->name, val_str);
+                break;
+            case BI_FT_ASCII:
+                bedcode_format_ascii_safe(p, flen, val_str, sizeof(val_str));
+                var_set_str(ctx, st->name, val_str);
+                break;
+            case BI_FT_BYTES:
+            case BI_FT_REST: {
+                size_t show = (flen < 32) ? flen : 32;
+                if (st->fmt == BI_FMT_ASCII) {
+                    bedcode_format_ascii_safe(p, show, val_str, sizeof(val_str));
+                } else {
+                    bedcode_format_hex(p, show, val_str, sizeof(val_str));
+                    if (flen > show) {
+                        size_t cur = strlen(val_str);
+                        snprintf(val_str + cur, sizeof(val_str) - cur, "...");
+                    }
+                }
+                var_set_str(ctx, st->name, val_str);
+                break;
+            }
+            default:
+                break;
+        }
+
+        rt_node_add_field(node, st->name, st->label, val_str, foff, flen);
+        ctx->offset += flen;
+    }
+}
+
+static void exec_protocol(rt_ctx_t *ctx, size_t file_idx, size_t proto_idx, rt_node_t *parent) {
+    const bi_file_t *file = &ctx->engine->files[file_idx];
+    const bi_protocol_t *proto = &file->protos[proto_idx];
+
+    int saved_endian = ctx->big_endian;
+    ctx->big_endian = proto->big_endian;
+    ctx->depth++;
+
+    size_t start_off = ctx->offset;
+    rt_node_t *node = rt_node_new(proto->name, proto->layer, file->path, start_off);
+    if (node == NULL) {
+        ctx->depth--;
+        ctx->big_endian = saved_endian;
+        return;
+    }
+
+    snprintf(ctx->highest_proto, sizeof(ctx->highest_proto), "%s", proto->layer);
+    exec_block(ctx, &proto->body, node, file->path);
+    node->length = (ctx->offset >= start_off) ? (ctx->offset - start_off) : 0;
+
+    if (ctx->summary[0] == '\0' && proto->summary_tmpl[0] != '\0') {
+        render_summary(ctx, proto->summary_tmpl, ctx->summary, sizeof(ctx->summary));
+    }
+
+    rt_node_add_child(parent, node);
+    ctx->depth--;
+    ctx->big_endian = saved_endian;
+}
+
+static void emit_node_json(const rt_node_t *n, jbuf_t *jb) {
+    jb_str(jb, "{\"name\":");
+    jb_json_str(jb, n->name);
+    jb_str(jb, ",\"layer\":");
+    jb_json_str(jb, n->layer);
+    jb_str(jb, ",\"source\":");
+    jb_json_str(jb, n->source);
+    jb_fmt(jb, ",\"offset\":%zu,\"length\":%zu,\"fields\":[", n->offset, n->length);
+    for (size_t i = 0; i < n->field_count; i++) {
+        if (i > 0) jb_ch(jb, ',');
+        const rt_field_t *f = &n->fields[i];
+        jb_str(jb, "{\"key\":");
+        jb_json_str(jb, f->key);
+        jb_str(jb, ",\"label\":");
+        jb_json_str(jb, f->label);
+        jb_str(jb, ",\"value\":");
+        jb_json_str(jb, f->value);
+        jb_fmt(jb, ",\"offset\":%zu,\"length\":%zu}", f->offset, f->length);
+    }
+    jb_str(jb, "],\"children\":[");
+    for (size_t i = 0; i < n->child_count; i++) {
+        if (i > 0) jb_ch(jb, ',');
+        emit_node_json(n->children[i], jb);
+    }
+    jb_str(jb, "]}");
+}
+
+/* ---------------- Public API ---------------- */
+
+bedins_engine_t *bedins_create(void) {
+    return calloc(1, sizeof(bedins_engine_t));
+}
+
+void bedins_destroy(bedins_engine_t *engine) {
+    if (engine == NULL) return;
+    for (size_t i = 0; i < engine->file_count; i++) {
+        bi_free_file(&engine->files[i]);
+    }
+    free(engine->files);
+    free(engine->index);
+    free(engine);
+}
+
+int bedins_add_file(bedins_engine_t *engine,
+                    const char *file_path,
+                    char *errbuf,
+                    size_t errbuf_size) {
+    if (engine == NULL || file_path == NULL || file_path[0] == '\0') {
+        if (errbuf != NULL && errbuf_size > 0) {
+            snprintf(errbuf, errbuf_size, "invalid argument");
+        }
+        return -1;
+    }
+
+    bi_file_t parsed;
+    if (bi_parse_file(file_path, &parsed, errbuf, errbuf_size) != 0) {
+        return -1;
+    }
+
+    if (engine->file_count >= engine->file_cap) {
+        size_t ncap = (engine->file_cap == 0) ? 8 : engine->file_cap * 2;
+        bi_file_t *nf = realloc(engine->files, ncap * sizeof(*nf));
+        if (nf == NULL) {
+            bi_free_file(&parsed);
+            return -1;
+        }
+        engine->files = nf;
+        engine->file_cap = ncap;
+    }
+
+    size_t fidx = engine->file_count++;
+    engine->files[fidx] = parsed;
+
+    /* Index every `when` condition from every protocol scheme in this file. */
+    for (size_t pi = 0; pi < parsed.proto_count; pi++) {
+        const bi_protocol_t *pr = &parsed.protos[pi];
+        for (size_t wi = 0; wi < pr->when_count; wi++) {
+            const bi_cond_t *c = &pr->whens[wi];
+            if (engine->index_count >= engine->index_cap) {
+                size_t ncap = (engine->index_cap == 0) ? 16 : engine->index_cap * 2;
+                bi_index_entry_t *ni = realloc(engine->index, ncap * sizeof(*ni));
+                if (ni == NULL) return -1;
+                engine->index = ni;
+                engine->index_cap = ncap;
+            }
+            bi_index_entry_t *e = &engine->index[engine->index_count++];
+            memset(e, 0, sizeof(*e));
+            snprintf(e->cond_key, sizeof(e->cond_key), "%s", c->key);
+            e->op = c->op;
+            e->is_string = c->is_string;
+            e->num_val = c->num_val;
+            snprintf(e->str_val, sizeof(e->str_val), "%s", c->str_val);
+            e->file_idx = fidx;
+            e->proto_idx = pi;
+        }
+    }
+
+    return 0;
+}
+
+int bedins_add_dir(bedins_engine_t *engine,
+                   const char *dir_path,
+                   char *errbuf,
+                   size_t errbuf_size) {
+    if (engine == NULL || dir_path == NULL || dir_path[0] == '\0') {
+        if (errbuf != NULL && errbuf_size > 0) {
+            snprintf(errbuf, errbuf_size, "invalid directory path");
+        }
+        return -1;
+    }
+
+    DIR *dir = opendir(dir_path);
+    if (dir == NULL) {
+        if (errbuf != NULL && errbuf_size > 0) {
+            snprintf(errbuf, errbuf_size, "failed to open directory '%s'", dir_path);
+        }
+        return -1;
+    }
+
+    int loaded = 0;
+    struct dirent *ent;
+    while ((ent = readdir(dir)) != NULL) {
+        const char *name = ent->d_name;
+        size_t nlen = strlen(name);
+        if (nlen <= 7 || strcmp(name + nlen - 7, ".bedins") != 0) {
+            continue;
+        }
+        char full[BI_PATH_LEN];
+        int w = snprintf(full, sizeof(full), "%s/%s", dir_path, name);
+        if (w < 0 || (size_t)w >= sizeof(full)) {
+            continue;
+        }
+        if (bedins_add_file(engine, full, errbuf, errbuf_size) != 0) {
+            closedir(dir);
+            return -1;
+        }
+        loaded++;
+    }
+
+    closedir(dir);
+    return loaded;
+}
+
+size_t bedins_index_count(const bedins_engine_t *engine) {
+    return (engine != NULL) ? engine->index_count : 0;
+}
+
+size_t bedins_file_count(const bedins_engine_t *engine) {
+    return (engine != NULL) ? engine->file_count : 0;
+}
+
+int bedins_index_entry_info(const bedins_engine_t *engine,
+                            size_t idx,
+                            char *out_cond, size_t cond_sz,
+                            char *out_proto, size_t proto_sz,
+                            char *out_file, size_t file_sz) {
+    if (engine == NULL || idx >= engine->index_count) return -1;
+    const bi_index_entry_t *e = &engine->index[idx];
+    const bi_file_t *f = &engine->files[e->file_idx];
+    const bi_protocol_t *p = &f->protos[e->proto_idx];
+
+    if (out_cond != NULL && cond_sz > 0) {
+        if (e->is_string) {
+            snprintf(out_cond, cond_sz, "%s == \"%s\"", e->cond_key, e->str_val);
+        } else {
+            snprintf(out_cond, cond_sz, "%s == 0x%llx",
+                     e->cond_key, (unsigned long long)e->num_val);
+        }
+    }
+    if (out_proto != NULL && proto_sz > 0) {
+        snprintf(out_proto, proto_sz, "%s", p->name);
+    }
+    if (out_file != NULL && file_sz > 0) {
+        snprintf(out_file, file_sz, "%s", f->path);
+    }
+    return 0;
+}
+
+int bedins_parse_to_json(const bedins_engine_t *engine,
+                         const uint8_t *data,
+                         size_t len,
+                         const char *link_name,
+                         char **out_json,
+                         char *errbuf,
+                         size_t errbuf_size) {
+    if (engine == NULL || data == NULL || out_json == NULL) {
+        if (errbuf != NULL && errbuf_size > 0) {
+            snprintf(errbuf, errbuf_size, "invalid argument");
+        }
+        return -1;
+    }
+    *out_json = NULL;
+
+    rt_ctx_t ctx;
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.engine = engine;
+    ctx.data = data;
+    ctx.len = len;
+    ctx.big_endian = 1;
+    snprintf(ctx.highest_proto, sizeof(ctx.highest_proto), "UNKNOWN");
+    var_set_str(&ctx, "link", (link_name != NULL) ? link_name : "UNKNOWN");
+
+    rt_node_t *root = rt_node_new("Frame", "FRAME", "<packet>", 0);
+    if (root == NULL) return -1;
+    root->length = len;
+
+    size_t fidx = 0, pidx = 0;
+    if (link_name != NULL && index_lookup(engine, "link", 1, 0, link_name, &fidx, &pidx)) {
+        exec_protocol(&ctx, fidx, pidx, root);
+    }
+
+    jbuf_t jb;
+    jb_init(&jb);
+    jb_str(&jb, "{\"protocol\":");
+    jb_json_str(&jb, ctx.highest_proto);
+    jb_fmt(&jb, ",\"length\":%zu,\"truncated\":%s,\"summary\":",
+           len, ctx.truncated ? "true" : "false");
+    jb_json_str(&jb, ctx.summary[0] ? ctx.summary : ctx.highest_proto);
+    jb_str(&jb, ",\"nodes\":[");
+    for (size_t i = 0; i < root->child_count; i++) {
+        if (i > 0) jb_ch(&jb, ',');
+        emit_node_json(root->children[i], &jb);
+    }
+    jb_str(&jb, "]}");
+
+    rt_node_free(root);
+
+    if (jb.oom) {
+        free(jb.data);
+        return -1;
+    }
+    *out_json = jb.data;
+    return 0;
+}

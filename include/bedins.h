@@ -1,0 +1,90 @@
+#ifndef BEDINS_H
+#define BEDINS_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * Opaque handle for the declarative .bedins packet dissector engine.
+ *
+ * Load one or more .bedins files or directories (each file may define
+ * multiple `protocol` schemes). The engine builds an internal dispatch index
+ * from each protocol's `when` conditions so packets only evaluate matching
+ * schemes instead of scanning every file.
+ */
+typedef struct bedins_engine bedins_engine_t;
+
+/**
+ * Creates an empty .bedins engine. Release with bedins_destroy().
+ */
+bedins_engine_t *bedins_create(void);
+
+/**
+ * Frees all loaded schemas, index entries, and engine state. Safe on NULL.
+ */
+void bedins_destroy(bedins_engine_t *engine);
+
+/**
+ * Loads and indexes a single .bedins instruction file.
+ * Returns 0 on success, or -1 on error (details in `errbuf`).
+ */
+int bedins_add_file(bedins_engine_t *engine,
+                    const char *file_path,
+                    char *errbuf,
+                    size_t errbuf_size);
+
+/**
+ * Scans `dir_path` for all `*.bedins` files and loads/indexes each one.
+ * Returns the number of files loaded (>= 0), or -1 on error.
+ */
+int bedins_add_dir(bedins_engine_t *engine,
+                   const char *dir_path,
+                   char *errbuf,
+                   size_t errbuf_size);
+
+/**
+ * Returns the number of entries in the internal dispatch index table.
+ * If one file declares three protocol schemes, it produces three entries
+ * pointing back to that same file.
+ */
+size_t bedins_index_count(const bedins_engine_t *engine);
+
+/**
+ * Returns the number of distinct .bedins files currently registered.
+ */
+size_t bedins_file_count(const bedins_engine_t *engine);
+
+/**
+ * Copies human-readable details for index entry `idx` into caller buffers.
+ * Returns 0 on success, or -1 if `idx` is out of bounds.
+ */
+int bedins_index_entry_info(const bedins_engine_t *engine,
+                            size_t idx,
+                            char *out_cond, size_t cond_sz,
+                            char *out_proto, size_t proto_sz,
+                            char *out_file, size_t file_sz);
+
+/**
+ * Parses raw packet bytes using the indexed .bedins rules and returns a
+ * heap-allocated nested JSON document describing the full protocol hierarchy.
+ *
+ * Caller must free `*out_json` with free().
+ * Returns 0 on success, or -1 on invalid arguments / fatal error.
+ */
+int bedins_parse_to_json(const bedins_engine_t *engine,
+                         const uint8_t *data,
+                         size_t len,
+                         const char *link_name,
+                         char **out_json,
+                         char *errbuf,
+                         size_t errbuf_size);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* BEDINS_H */
