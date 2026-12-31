@@ -11,16 +11,16 @@
 
 static const char *dns_qtype_name(uint16_t qt) {
     switch (qt) {
-        case 1:  return "A";
-        case 2:  return "NS";
-        case 5:  return "CNAME";
-        case 12: return "PTR";
-        case 15: return "MX";
-        case 16: return "TXT";
-        case 28: return "AAAA";
-        case 33: return "SRV";
+        case 1:   return "A";
+        case 2:   return "NS";
+        case 5:   return "CNAME";
+        case 12:  return "PTR";
+        case 15:  return "MX";
+        case 16:  return "TXT";
+        case 28:  return "AAAA";
+        case 33:  return "SRV";
         case 255: return "ANY";
-        default: return "OTHER";
+        default:  return "OTHER";
     }
 }
 
@@ -36,7 +36,6 @@ static const char *dns_rcode_name(uint8_t rc) {
     }
 }
 
-/* Reads a DNS domain name with compression-pointer protection. */
 static size_t dns_read_name(const uint8_t *msg, size_t msg_len, size_t off,
                             char *out, size_t out_size) {
     size_t orig_end = 0;
@@ -71,7 +70,7 @@ static size_t dns_read_name(const uint8_t *msg, size_t msg_len, size_t off,
     return (orig_end != 0) ? orig_end : pos;
 }
 
-static int decode_dns(const uint8_t *p, size_t len, bedcode_packet_t *out) {
+static int decode_dns(const uint8_t *p, size_t base_off, size_t len, bedcode_packet_t *out) {
     if (len < 12) return 0;
 
     uint16_t txid = bedcode_read_u16(p);
@@ -82,22 +81,27 @@ static int decode_dns(const uint8_t *p, size_t len, bedcode_packet_t *out) {
     uint16_t ancount = bedcode_read_u16(p + 6);
 
     bedcode_set_proto(out, "DNS");
-    bedcode_add_field(out, "DNS", "Transaction ID", "0x%04x", txid);
-    bedcode_add_field(out, "DNS", "Type", "%s", is_resp ? "Response" : "Query");
+    bedcode_add_field_at(out, "DNS", "Transaction ID", base_off + 0, 2, "0x%04x", txid);
+    bedcode_add_field_at(out, "DNS", "Flags", base_off + 2, 2, "0x%04x (%s%s%s)",
+                         flags, is_resp ? "Response" : "Query",
+                         (flags & 0x0100u) ? ", RD" : "",
+                         (flags & 0x0080u) ? ", RA" : "");
     if (is_resp) {
-        bedcode_add_field(out, "DNS", "Status", "%s (%u)", dns_rcode_name(rcode), rcode);
+        bedcode_add_field_at(out, "DNS", "Status", base_off + 3, 1, "%s (%u)", dns_rcode_name(rcode), rcode);
     }
-    bedcode_add_field(out, "DNS", "Counts", "Q=%u, A=%u", qdcount, ancount);
+    bedcode_add_field_at(out, "DNS", "Counts", base_off + 4, 8, "Q=%u, A=%u", qdcount, ancount);
 
     size_t pos = 12;
     char qname[96] = "";
     uint16_t qtype = 0;
     if (qdcount > 0 && pos < len) {
+        size_t qstart = pos;
         pos = dns_read_name(p, len, pos, qname, sizeof(qname));
         if (pos + 4 <= len) {
             qtype = bedcode_read_u16(p + pos);
             pos += 4;
-            bedcode_add_field(out, "DNS", "Query", "%s (%s)", qname, dns_qtype_name(qtype));
+            bedcode_add_field_at(out, "DNS", "Query", base_off + qstart, pos - qstart,
+                                 "%s (%s)", qname, dns_qtype_name(qtype));
         }
     }
 
@@ -112,10 +116,10 @@ static int decode_dns(const uint8_t *p, size_t len, bedcode_packet_t *out) {
             if (apos + 10 + rdlen <= len) {
                 if (atype == 1 && rdlen == 4) {
                     bedcode_format_ipv4(rdata, ans_ip, sizeof(ans_ip));
-                    bedcode_add_field(out, "DNS", "Answer (A)", "%s", ans_ip);
+                    bedcode_add_field_at(out, "DNS", "Answer (A)", base_off + apos + 10, 4, "%s", ans_ip);
                 } else if (atype == 28 && rdlen == 16) {
                     bedcode_format_ipv6(rdata, ans_ip, sizeof(ans_ip));
-                    bedcode_add_field(out, "DNS", "Answer (AAAA)", "%s", ans_ip);
+                    bedcode_add_field_at(out, "DNS", "Answer (AAAA)", base_off + apos + 10, 16, "%s", ans_ip);
                 }
             }
         }
@@ -149,9 +153,8 @@ static const char *dhcp_msg_name(uint8_t t) {
     }
 }
 
-static int decode_dhcp(const uint8_t *p, size_t len, bedcode_packet_t *out) {
+static int decode_dhcp(const uint8_t *p, size_t base_off, size_t len, bedcode_packet_t *out) {
     if (len < 240) return 0;
-    /* Magic cookie 99.130.83.99 */
     if (p[236] != 99 || p[237] != 130 || p[238] != 83 || p[239] != 99) return 0;
 
     bedcode_set_proto(out, "DHCP");
@@ -160,10 +163,10 @@ static int decode_dhcp(const uint8_t *p, size_t len, bedcode_packet_t *out) {
     bedcode_format_ipv4(p + 16, yiaddr, sizeof(yiaddr));
     bedcode_format_mac(p + 28, chaddr, sizeof(chaddr));
 
-    bedcode_add_field(out, "DHCP", "Transaction ID", "0x%08x", xid);
-    bedcode_add_field(out, "DHCP", "Client MAC", "%s", chaddr);
+    bedcode_add_field_at(out, "DHCP", "Transaction ID", base_off + 4, 4, "0x%08x", xid);
+    bedcode_add_field_at(out, "DHCP", "Client MAC", base_off + 28, 6, "%s", chaddr);
     if (p[16] || p[17] || p[18] || p[19]) {
-        bedcode_add_field(out, "DHCP", "Your IP", "%s", yiaddr);
+        bedcode_add_field_at(out, "DHCP", "Your IP", base_off + 16, 4, "%s", yiaddr);
     }
 
     const char *msg_type = "BOOTP";
@@ -179,21 +182,21 @@ static int decode_dhcp(const uint8_t *p, size_t len, bedcode_packet_t *out) {
 
         if (opt == 53 && olen == 1) {
             msg_type = dhcp_msg_name(val[0]);
-            bedcode_add_field(out, "DHCP", "Message Type", "%s (%u)", msg_type, val[0]);
+            bedcode_add_field_at(out, "DHCP", "Message Type", base_off + pos, 1, "%s (%u)", msg_type, val[0]);
         } else if (opt == 12 && olen > 0) {
             char host[64];
             bedcode_format_ascii_safe(val, olen, host, sizeof(host));
-            bedcode_add_field(out, "DHCP", "Hostname", "%s", host);
+            bedcode_add_field_at(out, "DHCP", "Hostname", base_off + pos, olen, "%s", host);
         } else if (opt == 50 && olen == 4) {
             char rip[16];
             bedcode_format_ipv4(val, rip, sizeof(rip));
-            bedcode_add_field(out, "DHCP", "Requested IP", "%s", rip);
+            bedcode_add_field_at(out, "DHCP", "Requested IP", base_off + pos, 4, "%s", rip);
         } else if (opt == 54 && olen == 4) {
             char sip[16];
             bedcode_format_ipv4(val, sip, sizeof(sip));
-            bedcode_add_field(out, "DHCP", "Server ID", "%s", sip);
+            bedcode_add_field_at(out, "DHCP", "Server ID", base_off + pos, 4, "%s", sip);
         } else if (opt == 51 && olen == 4) {
-            bedcode_add_field(out, "DHCP", "Lease Time", "%u s", bedcode_read_u32(val));
+            bedcode_add_field_at(out, "DHCP", "Lease Time", base_off + pos, 4, "%u s", bedcode_read_u32(val));
         }
         pos += olen;
     }
@@ -204,21 +207,21 @@ static int decode_dhcp(const uint8_t *p, size_t len, bedcode_packet_t *out) {
 
 /* ---------------- NTP (UDP 123) ---------------- */
 
-static int decode_ntp(const uint8_t *p, size_t len, bedcode_packet_t *out) {
+static int decode_ntp(const uint8_t *p, size_t base_off, size_t len, bedcode_packet_t *out) {
     if (len < 48) return 0;
     uint8_t vn = (uint8_t)((p[0] >> 3) & 0x07u);
     uint8_t mode = (uint8_t)(p[0] & 0x07u);
     const char *mname = (mode == 3) ? "Client" : (mode == 4) ? "Server" : (mode == 5) ? "Broadcast" : "Other";
 
     bedcode_set_proto(out, "NTP");
-    bedcode_add_field(out, "NTP", "Version", "NTPv%u", vn);
-    bedcode_add_field(out, "NTP", "Mode", "%s (%u)", mname, mode);
-    bedcode_add_field(out, "NTP", "Stratum", "%u", p[1]);
+    bedcode_add_field_at(out, "NTP", "Version / Mode", base_off + 0, 1, "NTPv%u %s (%u)", vn, mname, mode);
+    bedcode_add_field_at(out, "NTP", "Stratum", base_off + 1, 1, "%u", p[1]);
+    bedcode_add_field_at(out, "NTP", "Poll / Precision", base_off + 2, 2, "%u / %d", p[2], (int8_t)p[3]);
     snprintf(out->summary, sizeof(out->summary), "NTPv%u %s (stratum %u)", vn, mname, p[1]);
     return 1;
 }
 
-/* ---------------- HTTP (Plaintext Requests / Responses) ---------------- */
+/* ---------------- Text Protocols: HTTP, SSH, FTP, SMTP, POP3, IMAP ---------------- */
 
 static int extract_line(const uint8_t *p, size_t len, char *out, size_t out_size) {
     size_t i = 0;
@@ -230,7 +233,7 @@ static int extract_line(const uint8_t *p, size_t len, char *out, size_t out_size
     return (int)i;
 }
 
-static int decode_http(const uint8_t *p, size_t len, bedcode_packet_t *out) {
+static int decode_http(const uint8_t *p, size_t base_off, size_t len, bedcode_packet_t *out) {
     if (len < 12) return 0;
     int is_req =
         memcmp(p, "GET ", 4) == 0 || memcmp(p, "POST ", 5) == 0 ||
@@ -242,10 +245,10 @@ static int decode_http(const uint8_t *p, size_t len, bedcode_packet_t *out) {
 
     bedcode_set_proto(out, "HTTP");
     char first_line[128];
-    extract_line(p, len, first_line, sizeof(first_line));
-    bedcode_add_field(out, "HTTP", is_req ? "Request" : "Response", "%s", first_line);
+    int fl = extract_line(p, len, first_line, sizeof(first_line));
+    bedcode_add_field_at(out, "HTTP", is_req ? "Request" : "Response",
+                         base_off, (size_t)fl, "%s", first_line);
 
-    /* Extract Host / Content-Type / User-Agent headers if present */
     size_t pos = 0;
     while (pos < len) {
         while (pos < len && (p[pos] == '\r' || p[pos] == '\n')) pos++;
@@ -254,16 +257,45 @@ static int decode_http(const uint8_t *p, size_t len, bedcode_packet_t *out) {
         int ll = extract_line(p + pos, len - pos, line, sizeof(line));
         if (ll <= 0) break;
         if (strncasecmp(line, "Host:", 5) == 0) {
-            bedcode_add_field(out, "HTTP", "Host", "%s", line + 6);
+            bedcode_add_field_at(out, "HTTP", "Host", base_off + pos, (size_t)ll, "%s", line + 6);
         } else if (strncasecmp(line, "Content-Type:", 13) == 0) {
-            bedcode_add_field(out, "HTTP", "Content-Type", "%s", line + 14);
+            bedcode_add_field_at(out, "HTTP", "Content-Type", base_off + pos, (size_t)ll, "%s", line + 14);
         } else if (strncasecmp(line, "User-Agent:", 11) == 0) {
-            bedcode_add_field(out, "HTTP", "User-Agent", "%s", line + 12);
+            bedcode_add_field_at(out, "HTTP", "User-Agent", base_off + pos, (size_t)ll, "%s", line + 12);
         }
         pos += (size_t)ll;
     }
 
     snprintf(out->summary, sizeof(out->summary), "HTTP %s", first_line);
+    return 1;
+}
+
+static int decode_ssh(const uint8_t *p, size_t base_off, size_t len, bedcode_packet_t *out) {
+    if (len < 6 || memcmp(p, "SSH-", 4) != 0) return 0;
+    char banner[128];
+    int bl = extract_line(p, len, banner, sizeof(banner));
+    bedcode_set_proto(out, "SSH");
+    bedcode_add_field_at(out, "SSH", "Protocol Banner", base_off, (size_t)bl, "%s", banner);
+    snprintf(out->summary, sizeof(out->summary), "SSH %s", banner);
+    return 1;
+}
+
+static int decode_text_service(const uint8_t *p, size_t base_off, size_t len,
+                               uint16_t src_port, uint16_t dst_port,
+                               bedcode_packet_t *out) {
+    const char *proto = NULL;
+    if (src_port == 21 || dst_port == 21) proto = "FTP";
+    else if (src_port == 25 || dst_port == 25 || src_port == 587 || dst_port == 587) proto = "SMTP";
+    else if (src_port == 110 || dst_port == 110) proto = "POP3";
+    else if (src_port == 143 || dst_port == 143) proto = "IMAP";
+    if (proto == NULL || len < 3 || !isprint(p[0])) return 0;
+
+    char line[128];
+    int ll = extract_line(p, len, line, sizeof(line));
+    if (ll <= 0) return 0;
+    bedcode_set_proto(out, proto);
+    bedcode_add_field_at(out, proto, "Message", base_off, (size_t)ll, "%s", line);
+    snprintf(out->summary, sizeof(out->summary), "%s %s", proto, line);
     return 1;
 }
 
@@ -278,15 +310,14 @@ static const char *tls_ver_name(uint16_t v) {
     }
 }
 
-static void parse_client_hello_sni(const uint8_t *ch, size_t ch_len, bedcode_packet_t *out) {
-    /* ClientHello: 2B version + 32B random + 1B sid_len + sid + 2B ciphers + 1B comp + 2B ext_len */
+static void parse_client_hello_sni(const uint8_t *ch, size_t ch_base, size_t ch_len, bedcode_packet_t *out) {
     size_t pos = 34;
     if (pos + 1 > ch_len) return;
-    pos += 1 + ch[pos]; /* session_id */
+    pos += 1 + ch[pos];
     if (pos + 2 > ch_len) return;
-    pos += 2 + bedcode_read_u16(ch + pos); /* cipher_suites */
+    pos += 2 + bedcode_read_u16(ch + pos);
     if (pos + 1 > ch_len) return;
-    pos += 1 + ch[pos]; /* compression_methods */
+    pos += 1 + ch[pos];
     if (pos + 2 > ch_len) return;
     uint16_t ext_total = bedcode_read_u16(ch + pos);
     pos += 2;
@@ -298,12 +329,11 @@ static void parse_client_hello_sni(const uint8_t *ch, size_t ch_len, bedcode_pac
         pos += 4;
         if (pos + elen > ext_end) break;
         if (etype == 0 && elen >= 5) {
-            /* server_name list */
             uint16_t nlen = bedcode_read_u16(ch + pos + 3);
             if (5 + nlen <= elen) {
                 char sni[96];
                 bedcode_format_ascii_safe(ch + pos + 5, nlen, sni, sizeof(sni));
-                bedcode_add_field(out, "TLS", "SNI Host", "%s", sni);
+                bedcode_add_field_at(out, "TLS", "SNI Host", ch_base + pos + 5, nlen, "%s", sni);
                 snprintf(out->summary, sizeof(out->summary), "TLS ClientHello -> %s", sni);
             }
             return;
@@ -312,7 +342,7 @@ static void parse_client_hello_sni(const uint8_t *ch, size_t ch_len, bedcode_pac
     }
 }
 
-static int decode_tls(const uint8_t *p, size_t len, bedcode_packet_t *out) {
+static int decode_tls(const uint8_t *p, size_t base_off, size_t len, bedcode_packet_t *out) {
     if (len < 5) return 0;
     uint8_t ctype = p[0];
     uint16_t rec_ver = bedcode_read_u16(p + 1);
@@ -324,21 +354,21 @@ static int decode_tls(const uint8_t *p, size_t len, bedcode_packet_t *out) {
     const char *cname = (ctype == 22) ? "Handshake" :
                         (ctype == 23) ? "Application Data" :
                         (ctype == 21) ? "Alert" : "ChangeCipherSpec";
-    bedcode_add_field(out, "TLS", "Record Type", "%s (%u)", cname, ctype);
-    bedcode_add_field(out, "TLS", "Version", "%s (0x%04x)", tls_ver_name(rec_ver), rec_ver);
-    bedcode_add_field(out, "TLS", "Record Len", "%u bytes", rec_len);
+    bedcode_add_field_at(out, "TLS", "Record Type", base_off + 0, 1, "%s (%u)", cname, ctype);
+    bedcode_add_field_at(out, "TLS", "Version", base_off + 1, 2, "%s (0x%04x)", tls_ver_name(rec_ver), rec_ver);
+    bedcode_add_field_at(out, "TLS", "Record Len", base_off + 3, 2, "%u bytes", rec_len);
 
     if (ctype == 22 && len >= 9) {
         uint8_t hs_type = p[5];
         const char *hname = (hs_type == 1) ? "ClientHello" :
                             (hs_type == 2) ? "ServerHello" :
                             (hs_type == 11) ? "Certificate" : "Handshake";
-        bedcode_add_field(out, "TLS", "Handshake", "%s", hname);
+        bedcode_add_field_at(out, "TLS", "Handshake", base_off + 5, 1, "%s", hname);
         snprintf(out->summary, sizeof(out->summary), "%s %s (%s:%u -> %s:%u)",
                  tls_ver_name(rec_ver), hname, out->src_addr, out->src_port,
                  out->dst_addr, out->dst_port);
         if (hs_type == 1) {
-            parse_client_hello_sni(p + 9, len - 9, out);
+            parse_client_hello_sni(p + 9, base_off + 9, len - 9, out);
         }
     } else {
         snprintf(out->summary, sizeof(out->summary), "%s %s (%u B)",
@@ -347,9 +377,7 @@ static int decode_tls(const uint8_t *p, size_t len, bedcode_packet_t *out) {
     return 1;
 }
 
-/* ---------------- Dispatch Entry Points ---------------- */
-
-static void add_ascii_preview_if_printable(const uint8_t *p, size_t len, bedcode_packet_t *out) {
+static void add_ascii_preview_if_printable(const uint8_t *p, size_t base_off, size_t len, bedcode_packet_t *out) {
     if (len == 0) return;
     size_t printable = 0;
     size_t sample = (len < 64) ? len : 64;
@@ -359,9 +387,10 @@ static void add_ascii_preview_if_printable(const uint8_t *p, size_t len, bedcode
         }
     }
     if (sample >= 4 && printable * 10 >= sample * 8) {
+        size_t show = (len < 48) ? len : 48;
         char preview[64];
-        bedcode_format_ascii_safe(p, (len < 48) ? len : 48, preview, sizeof(preview));
-        bedcode_add_field(out, "PAYLOAD", "Text Preview", "%s", preview);
+        bedcode_format_ascii_safe(p, show, preview, sizeof(preview));
+        bedcode_add_field_at(out, "PAYLOAD", "Text Preview", base_off, show, "%s", preview);
     }
 }
 
@@ -372,15 +401,15 @@ void bedcode_decode_l7_udp(const uint8_t *data, size_t len, size_t offset,
     size_t plen = len - offset;
 
     if (src_port == 53 || dst_port == 53 || src_port == 5353 || dst_port == 5353) {
-        if (decode_dns(p, plen, out)) return;
+        if (decode_dns(p, offset, plen, out)) return;
     }
     if (src_port == 67 || dst_port == 67 || src_port == 68 || dst_port == 68) {
-        if (decode_dhcp(p, plen, out)) return;
+        if (decode_dhcp(p, offset, plen, out)) return;
     }
     if (src_port == 123 || dst_port == 123) {
-        if (decode_ntp(p, plen, out)) return;
+        if (decode_ntp(p, offset, plen, out)) return;
     }
-    add_ascii_preview_if_printable(p, plen, out);
+    add_ascii_preview_if_printable(p, offset, plen, out);
 }
 
 void bedcode_decode_l7_tcp(const uint8_t *data, size_t len, size_t offset,
@@ -389,13 +418,14 @@ void bedcode_decode_l7_tcp(const uint8_t *data, size_t len, size_t offset,
     const uint8_t *p = data + offset;
     size_t plen = len - offset;
 
-    if (decode_http(p, plen, out)) return;
+    if (decode_http(p, offset, plen, out)) return;
+    if (decode_ssh(p, offset, plen, out)) return;
     if (src_port == 443 || dst_port == 443 || src_port == 8443 || dst_port == 8443) {
-        if (decode_tls(p, plen, out)) return;
+        if (decode_tls(p, offset, plen, out)) return;
     }
     if (plen >= 14 && (src_port == 53 || dst_port == 53)) {
-        /* DNS-over-TCP has a 2-byte length prefix */
-        if (decode_dns(p + 2, plen - 2, out)) return;
+        if (decode_dns(p + 2, offset + 2, plen - 2, out)) return;
     }
-    add_ascii_preview_if_printable(p, plen, out);
+    if (decode_text_service(p, offset, plen, src_port, dst_port, out)) return;
+    add_ascii_preview_if_printable(p, offset, plen, out);
 }

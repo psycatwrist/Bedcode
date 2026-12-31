@@ -6,6 +6,7 @@
 #define TCP_MIN_HDR_LEN  20
 #define UDP_HDR_LEN      8
 #define ICMP_MIN_HDR_LEN 4
+#define IGMP_MIN_LEN     8
 
 static void format_tcp_flags(uint8_t flags, char *buf, size_t buf_size) {
     struct flag_entry {
@@ -67,12 +68,24 @@ static const char *icmpv6_type_name(uint8_t type) {
     }
 }
 
+static const char *igmp_type_name(uint8_t type) {
+    switch (type) {
+        case 0x11: return "Membership Query";
+        case 0x12: return "v1 Membership Report";
+        case 0x16: return "v2 Membership Report";
+        case 0x17: return "Leave Group";
+        case 0x22: return "v3 Membership Report";
+        default:   return "Other";
+    }
+}
+
 void bedcode_decode_tcp(const uint8_t *data, size_t len, size_t offset, bedcode_packet_t *out) {
     bedcode_set_proto(out, "TCP");
 
     if (len < offset + TCP_MIN_HDR_LEN) {
         out->truncated = 1;
-        bedcode_add_field(out, "TCP", "Status", "Truncated TCP header");
+        bedcode_add_field_at(out, "TCP", "Status", offset, (len > offset) ? (len - offset) : 0,
+                             "Truncated TCP header");
         return;
     }
 
@@ -84,6 +97,8 @@ void bedcode_decode_tcp(const uint8_t *data, size_t len, size_t offset, bedcode_
     size_t hdr_len = (size_t)(tcp[12] >> 4) * 4u;
     uint8_t flags = tcp[13];
     uint16_t window = bedcode_read_u16(tcp + 14);
+    uint16_t checksum = bedcode_read_u16(tcp + 16);
+    uint16_t urg_ptr = bedcode_read_u16(tcp + 18);
 
     if (hdr_len < TCP_MIN_HDR_LEN || len < offset + hdr_len) {
         out->truncated = 1;
@@ -99,16 +114,24 @@ void bedcode_decode_tcp(const uint8_t *data, size_t len, size_t offset, bedcode_
     out->payload_offset = offset + hdr_len;
     out->payload_len = (len > out->payload_offset) ? (len - out->payload_offset) : 0;
 
-    bedcode_add_field(out, "TCP", "Src Port", "%u", src_port);
-    bedcode_add_field(out, "TCP", "Dst Port", "%u", dst_port);
-    bedcode_add_field(out, "TCP", "Seq", "%u", seq);
-    bedcode_add_field(out, "TCP", "Ack", "%u", ack);
-    bedcode_add_field(out, "TCP", "Flags", "%s", flags_str);
-    bedcode_add_field(out, "TCP", "Window", "%u", window);
-    bedcode_add_field(out, "TCP", "Header Len", "%zu bytes", hdr_len);
+    bedcode_add_field_at(out, "TCP", "Src Port", offset + 0, 2, "%u", src_port);
+    bedcode_add_field_at(out, "TCP", "Dst Port", offset + 2, 2, "%u", dst_port);
+    bedcode_add_field_at(out, "TCP", "Seq", offset + 4, 4, "%u", seq);
+    bedcode_add_field_at(out, "TCP", "Ack", offset + 8, 4, "%u", ack);
+    bedcode_add_field_at(out, "TCP", "Header Len", offset + 12, 1, "%zu bytes", hdr_len);
+    bedcode_add_field_at(out, "TCP", "Flags", offset + 13, 1, "%s", flags_str);
+    bedcode_add_field_at(out, "TCP", "Window", offset + 14, 2, "%u", window);
+    bedcode_add_field_at(out, "TCP", "Checksum", offset + 16, 2, "0x%04x", checksum);
+    if (urg_ptr != 0 || (flags & 0x20u)) {
+        bedcode_add_field_at(out, "TCP", "Urgent Ptr", offset + 18, 2, "%u", urg_ptr);
+    }
+    if (hdr_len > TCP_MIN_HDR_LEN) {
+        bedcode_add_field_at(out, "TCP", "Options", offset + 20, hdr_len - 20, "%zu bytes", hdr_len - 20);
+    }
 
     if (out->payload_len > 0) {
-        bedcode_add_field(out, "PAYLOAD", "Length", "%zu bytes", out->payload_len);
+        bedcode_add_field_at(out, "PAYLOAD", "Length", out->payload_offset, out->payload_len,
+                             "%zu bytes", out->payload_len);
         bedcode_decode_l7_tcp(data, len, out->payload_offset, src_port, dst_port, out);
     }
 }
@@ -118,7 +141,8 @@ void bedcode_decode_udp(const uint8_t *data, size_t len, size_t offset, bedcode_
 
     if (len < offset + UDP_HDR_LEN) {
         out->truncated = 1;
-        bedcode_add_field(out, "UDP", "Status", "Truncated UDP header");
+        bedcode_add_field_at(out, "UDP", "Status", offset, (len > offset) ? (len - offset) : 0,
+                             "Truncated UDP header");
         return;
     }
 
@@ -134,13 +158,14 @@ void bedcode_decode_udp(const uint8_t *data, size_t len, size_t offset, bedcode_
     out->payload_offset = offset + UDP_HDR_LEN;
     out->payload_len = (len > out->payload_offset) ? (len - out->payload_offset) : 0;
 
-    bedcode_add_field(out, "UDP", "Src Port", "%u", src_port);
-    bedcode_add_field(out, "UDP", "Dst Port", "%u", dst_port);
-    bedcode_add_field(out, "UDP", "Length", "%u bytes", udp_len);
-    bedcode_add_field(out, "UDP", "Checksum", "0x%04x", checksum);
+    bedcode_add_field_at(out, "UDP", "Src Port", offset + 0, 2, "%u", src_port);
+    bedcode_add_field_at(out, "UDP", "Dst Port", offset + 2, 2, "%u", dst_port);
+    bedcode_add_field_at(out, "UDP", "Length", offset + 4, 2, "%u bytes", udp_len);
+    bedcode_add_field_at(out, "UDP", "Checksum", offset + 6, 2, "0x%04x", checksum);
 
     if (out->payload_len > 0) {
-        bedcode_add_field(out, "PAYLOAD", "Length", "%zu bytes", out->payload_len);
+        bedcode_add_field_at(out, "PAYLOAD", "Length", out->payload_offset, out->payload_len,
+                             "%zu bytes", out->payload_len);
         bedcode_decode_l7_udp(data, len, out->payload_offset, src_port, dst_port, out);
     }
 }
@@ -150,7 +175,8 @@ void bedcode_decode_icmp(const uint8_t *data, size_t len, size_t offset, bedcode
 
     if (len < offset + ICMP_MIN_HDR_LEN) {
         out->truncated = 1;
-        bedcode_add_field(out, "ICMP", "Status", "Truncated ICMP header");
+        bedcode_add_field_at(out, "ICMP", "Status", offset, (len > offset) ? (len - offset) : 0,
+                             "Truncated ICMP header");
         return;
     }
 
@@ -160,15 +186,15 @@ void bedcode_decode_icmp(const uint8_t *data, size_t len, size_t offset, bedcode
     uint16_t checksum = bedcode_read_u16(icmp + 2);
     const char *label = icmp_type_name(type);
 
-    bedcode_add_field(out, "ICMP", "Type", "%s (%u)", label, type);
-    bedcode_add_field(out, "ICMP", "Code", "%u", code);
-    bedcode_add_field(out, "ICMP", "Checksum", "0x%04x", checksum);
+    bedcode_add_field_at(out, "ICMP", "Type", offset + 0, 1, "%s (%u)", label, type);
+    bedcode_add_field_at(out, "ICMP", "Code", offset + 1, 1, "%u", code);
+    bedcode_add_field_at(out, "ICMP", "Checksum", offset + 2, 2, "0x%04x", checksum);
 
     if ((type == 0 || type == 8) && len >= offset + 8) {
         uint16_t id = bedcode_read_u16(icmp + 4);
         uint16_t seq = bedcode_read_u16(icmp + 6);
-        bedcode_add_field(out, "ICMP", "Echo ID", "%u", id);
-        bedcode_add_field(out, "ICMP", "Echo Seq", "%u", seq);
+        bedcode_add_field_at(out, "ICMP", "Echo ID", offset + 4, 2, "%u", id);
+        bedcode_add_field_at(out, "ICMP", "Echo Seq", offset + 6, 2, "%u", seq);
         snprintf(out->summary, sizeof(out->summary),
                  "%s -> %s %s id=%u seq=%u",
                  out->src_addr, out->dst_addr, label, id, seq);
@@ -187,7 +213,8 @@ void bedcode_decode_icmpv6(const uint8_t *data, size_t len, size_t offset, bedco
 
     if (len < offset + ICMP_MIN_HDR_LEN) {
         out->truncated = 1;
-        bedcode_add_field(out, "ICMPv6", "Status", "Truncated ICMPv6 header");
+        bedcode_add_field_at(out, "ICMPv6", "Status", offset, (len > offset) ? (len - offset) : 0,
+                             "Truncated ICMPv6 header");
         return;
     }
 
@@ -197,9 +224,9 @@ void bedcode_decode_icmpv6(const uint8_t *data, size_t len, size_t offset, bedco
     uint16_t checksum = bedcode_read_u16(icmp + 2);
     const char *label = icmpv6_type_name(type);
 
-    bedcode_add_field(out, "ICMPv6", "Type", "%s (%u)", label, type);
-    bedcode_add_field(out, "ICMPv6", "Code", "%u", code);
-    bedcode_add_field(out, "ICMPv6", "Checksum", "0x%04x", checksum);
+    bedcode_add_field_at(out, "ICMPv6", "Type", offset + 0, 1, "%s (%u)", label, type);
+    bedcode_add_field_at(out, "ICMPv6", "Code", offset + 1, 1, "%u", code);
+    bedcode_add_field_at(out, "ICMPv6", "Checksum", offset + 2, 2, "0x%04x", checksum);
 
     snprintf(out->summary, sizeof(out->summary),
              "%s -> %s %s (code %u)",
@@ -207,4 +234,29 @@ void bedcode_decode_icmpv6(const uint8_t *data, size_t len, size_t offset, bedco
 
     out->payload_offset = offset + ICMP_MIN_HDR_LEN;
     out->payload_len = (len > out->payload_offset) ? (len - out->payload_offset) : 0;
+}
+
+void bedcode_decode_igmp(const uint8_t *data, size_t len, size_t offset, bedcode_packet_t *out) {
+    bedcode_set_proto(out, "IGMP");
+    if (len < offset + IGMP_MIN_LEN) {
+        out->truncated = 1;
+        bedcode_add_field_at(out, "IGMP", "Status", offset, (len > offset) ? (len - offset) : 0,
+                             "Truncated IGMP message");
+        return;
+    }
+
+    const uint8_t *igmp = data + offset;
+    uint8_t type = igmp[0];
+    uint8_t max_resp = igmp[1];
+    uint16_t checksum = bedcode_read_u16(igmp + 2);
+    char group[16];
+    bedcode_format_ipv4(igmp + 4, group, sizeof(group));
+
+    bedcode_add_field_at(out, "IGMP", "Type", offset + 0, 1, "%s (0x%02x)", igmp_type_name(type), type);
+    bedcode_add_field_at(out, "IGMP", "Max Resp Time", offset + 1, 1, "%u (%.1f s)", max_resp, max_resp / 10.0);
+    bedcode_add_field_at(out, "IGMP", "Checksum", offset + 2, 2, "0x%04x", checksum);
+    bedcode_add_field_at(out, "IGMP", "Group Addr", offset + 4, 4, "%s", group);
+
+    snprintf(out->summary, sizeof(out->summary),
+             "IGMP %s group=%s", igmp_type_name(type), group);
 }

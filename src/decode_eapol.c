@@ -115,10 +115,10 @@ static const char *detect_handshake_msg(uint16_t ki) {
     int secure   = (ki & 0x0200) != 0;
 
     if (pairwise) {
-        if (ack && !mic && !install)         return "4-Way Handshake Message 1 of 4 (AP -> STA, ANonce)";
-        if (mic && !ack && !secure)          return "4-Way Handshake Message 2 of 4 (STA -> AP, SNonce + MIC)";
-        if (ack && mic && install)           return "4-Way Handshake Message 3 of 4 (AP -> STA, GTK + MIC)";
-        if (mic && !ack && secure)           return "4-Way Handshake Message 4 of 4 (STA -> AP, Confirm)";
+        if (ack && !mic && !install) return "4-Way Handshake Message 1 of 4 (AP -> STA, ANonce)";
+        if (mic && !ack && !secure)  return "4-Way Handshake Message 2 of 4 (STA -> AP, SNonce + MIC)";
+        if (ack && mic && install)   return "4-Way Handshake Message 3 of 4 (AP -> STA, GTK + MIC)";
+        if (mic && !ack && secure)   return "4-Way Handshake Message 4 of 4 (STA -> AP, Confirm)";
     } else if (ack && mic && secure) {
         return "Group Key Handshake Message 1 of 2 (AP -> STA)";
     } else if (!ack && mic && secure) {
@@ -134,16 +134,16 @@ static int is_all_zero(const uint8_t *p, size_t n) {
     return 1;
 }
 
-static void decode_eapol_key_data(const uint8_t *kd, size_t kd_len, int encrypted, bedcode_packet_t *out) {
-    if (kd_len == 0) {
-        return;
-    }
+static void decode_eapol_key_data(const uint8_t *kd, size_t kd_off, size_t kd_len,
+                                  int encrypted, bedcode_packet_t *out) {
+    if (kd_len == 0) return;
     if (encrypted) {
         char preview[80];
         size_t n = (kd_len < 16) ? kd_len : 16;
         bedcode_format_hex(kd, n, preview, sizeof(preview));
-        bedcode_add_field(out, "EAPOL-Key", "Key Data", "Encrypted (%zu bytes): %s%s",
-                          kd_len, preview, (kd_len > 16) ? "..." : "");
+        bedcode_add_field_at(out, "EAPOL-Key", "Key Data", kd_off, kd_len,
+                             "Encrypted (%zu bytes): %s%s",
+                             kd_len, preview, (kd_len > 16) ? "..." : "");
         return;
     }
 
@@ -153,38 +153,38 @@ static void decode_eapol_key_data(const uint8_t *kd, size_t kd_len, int encrypte
         uint8_t tlen = kd[pos + 1];
         if (pos + 2 + tlen > kd_len) break;
         const uint8_t *val = kd + pos + 2;
+        size_t base = kd_off + pos;
 
         if (tag == 0x30 && tlen >= 8) {
-            /* Embedded RSN IE (commonly seen in Msg 2/4 and Msg 3/4) */
             uint16_t ver = bedcode_read_u16_le(val);
-            bedcode_add_field(out, "EAPOL-Key", "RSN IE", "v%u, Group=%s",
-                              ver, cipher_name(val[5]));
+            bedcode_add_field_at(out, "EAPOL-Key", "RSN IE", base, (size_t)tlen + 2,
+                                 "v%u, Group=%s", ver, cipher_name(val[5]));
             if (tlen >= 12) {
                 uint16_t pcount = bedcode_read_u16_le(val + 6);
                 size_t aoff = 8 + (size_t)pcount * 4;
                 if (pcount > 0 && 12 <= tlen) {
-                    bedcode_add_field(out, "EAPOL-Key", "Pairwise Cipher", "%s",
-                                      cipher_name(val[11]));
+                    bedcode_add_field_at(out, "EAPOL-Key", "Pairwise Cipher", base + 10, 4,
+                                         "%s", cipher_name(val[11]));
                 }
                 if (aoff + 6 <= tlen) {
                     uint16_t acount = bedcode_read_u16_le(val + aoff);
                     if (acount > 0) {
-                        bedcode_add_field(out, "EAPOL-Key", "AKM Suite", "%s",
-                                          akm_name(val[aoff + 5]));
+                        bedcode_add_field_at(out, "EAPOL-Key", "AKM Suite", base + 2 + aoff + 2, 4,
+                                             "%s", akm_name(val[aoff + 5]));
                     }
                 }
             }
         } else if (tag == 0xDD && tlen >= 4) {
-            /* KDE (IEEE 802.11 OUI 00:0f:ac) */
             if (val[0] == 0x00 && val[1] == 0x0f && val[2] == 0xac) {
                 uint8_t dtype = val[3];
                 if (dtype == 4 && tlen >= 20) {
                     char pmkid[40];
                     bedcode_format_hex(val + 4, 16, pmkid, sizeof(pmkid));
-                    bedcode_add_field(out, "EAPOL-Key", "PMKID", "%s", pmkid);
+                    bedcode_add_field_at(out, "EAPOL-Key", "PMKID", base + 6, 16, "%s", pmkid);
                 } else if (dtype == 1 && tlen >= 6) {
-                    bedcode_add_field(out, "EAPOL-Key", "GTK KDE", "KeyID=%u (%u bytes)",
-                                      val[4] & 0x03u, (unsigned)(tlen - 6));
+                    bedcode_add_field_at(out, "EAPOL-Key", "GTK KDE", base, (size_t)tlen + 2,
+                                         "KeyID=%u (%u bytes)",
+                                         val[4] & 0x03u, (unsigned)(tlen - 6));
                 }
             }
         }
@@ -192,28 +192,28 @@ static void decode_eapol_key_data(const uint8_t *kd, size_t kd_len, int encrypte
     }
 }
 
-static void decode_eap_packet(const uint8_t *p, size_t len, bedcode_packet_t *out) {
+static void decode_eap_packet(const uint8_t *p, size_t base_off, size_t len, bedcode_packet_t *out) {
     if (len < 4) {
         out->truncated = 1;
-        bedcode_add_field(out, "EAP", "Status", "Truncated EAP packet");
+        bedcode_add_field_at(out, "EAP", "Status", base_off, len, "Truncated EAP packet");
         return;
     }
     uint8_t code = p[0];
     uint8_t id = p[1];
     uint16_t eap_len = bedcode_read_u16(p + 2);
 
-    bedcode_add_field(out, "EAP", "Code", "%s (%u)", eap_code_name(code), code);
-    bedcode_add_field(out, "EAP", "Identifier", "%u", id);
-    bedcode_add_field(out, "EAP", "Length", "%u bytes", eap_len);
+    bedcode_add_field_at(out, "EAP", "Code", base_off + 0, 1, "%s (%u)", eap_code_name(code), code);
+    bedcode_add_field_at(out, "EAP", "Identifier", base_off + 1, 1, "%u", id);
+    bedcode_add_field_at(out, "EAP", "Length", base_off + 2, 2, "%u bytes", eap_len);
 
     if ((code == 1 || code == 2) && len >= 5) {
         uint8_t etype = p[4];
-        bedcode_add_field(out, "EAP", "Type", "%s (%u)", eap_type_name(etype), etype);
+        bedcode_add_field_at(out, "EAP", "Type", base_off + 4, 1, "%s (%u)", eap_type_name(etype), etype);
         if (etype == 1 && len > 5) {
             char ident[64];
             size_t ilen = (len - 5 < sizeof(ident) - 1) ? (len - 5) : (sizeof(ident) - 1);
             bedcode_format_ascii_safe(p + 5, ilen, ident, sizeof(ident));
-            bedcode_add_field(out, "EAP", "Identity", "%s", ident);
+            bedcode_add_field_at(out, "EAP", "Identity", base_off + 5, len - 5, "%s", ident);
             snprintf(out->summary, sizeof(out->summary),
                      "EAP %s Identity: %s", eap_code_name(code), ident);
             return;
@@ -231,7 +231,8 @@ void bedcode_decode_eapol(const uint8_t *data, size_t len, size_t offset, bedcod
 
     if (len < offset + EAPOL_HDR_LEN) {
         out->truncated = 1;
-        bedcode_add_field(out, "EAPOL", "Status", "Truncated EAPOL header");
+        bedcode_add_field_at(out, "EAPOL", "Status", offset, (len > offset) ? (len - offset) : 0,
+                             "Truncated EAPOL header");
         return;
     }
 
@@ -240,10 +241,10 @@ void bedcode_decode_eapol(const uint8_t *data, size_t len, size_t offset, bedcod
     uint8_t type = p[1];
     uint16_t body_len = bedcode_read_u16(p + 2);
 
-    bedcode_add_field(out, "EAPOL", "Version", "%u (%s)",
-                      version, (version == 1) ? "802.1X-2001" : (version == 2) ? "802.1X-2004" : "802.1X-2010+");
-    bedcode_add_field(out, "EAPOL", "Type", "%s (%u)", eapol_type_name(type), type);
-    bedcode_add_field(out, "EAPOL", "Body Len", "%u bytes", body_len);
+    bedcode_add_field_at(out, "EAPOL", "Version", offset + 0, 1, "%u (%s)",
+                         version, (version == 1) ? "802.1X-2001" : (version == 2) ? "802.1X-2004" : "802.1X-2010+");
+    bedcode_add_field_at(out, "EAPOL", "Type", offset + 1, 1, "%s (%u)", eapol_type_name(type), type);
+    bedcode_add_field_at(out, "EAPOL", "Body Len", offset + 2, 2, "%u bytes", body_len);
 
     size_t body_off = offset + EAPOL_HDR_LEN;
     size_t avail = (len > body_off) ? (len - body_off) : 0;
@@ -252,7 +253,7 @@ void bedcode_decode_eapol(const uint8_t *data, size_t len, size_t offset, bedcod
     out->payload_len = body_avail;
 
     if (type == 0) {
-        decode_eap_packet(data + body_off, body_avail, out);
+        decode_eap_packet(data + body_off, body_off, body_avail, out);
         return;
     }
 
@@ -262,11 +263,10 @@ void bedcode_decode_eapol(const uint8_t *data, size_t len, size_t offset, bedcod
         return;
     }
 
-    /* EAPOL-Key frame (WPA / WPA2 / WPA3 4-Way Handshake) */
     if (body_avail < EAPOL_KEY_MIN_LEN) {
         out->truncated = 1;
-        bedcode_add_field(out, "EAPOL-Key", "Status",
-                          "Truncated EAPOL-Key body (%zu of %u bytes)", body_avail, EAPOL_KEY_MIN_LEN);
+        bedcode_add_field_at(out, "EAPOL-Key", "Status", body_off, body_avail,
+                             "Truncated EAPOL-Key body (%zu of %u bytes)", body_avail, EAPOL_KEY_MIN_LEN);
         snprintf(out->summary, sizeof(out->summary), "EAPOL-Key [truncated %zu B]", body_avail);
         return;
     }
@@ -277,56 +277,61 @@ void bedcode_decode_eapol(const uint8_t *data, size_t len, size_t offset, bedcod
     uint8_t key_desc_ver = (uint8_t)(key_info & 0x0007u);
     uint16_t key_len = bedcode_read_u16(k + 3);
     uint64_t replay = bedcode_read_u64(k + 5);
-    const uint8_t *nonce = k + 13;     /* 32 bytes */
-    const uint8_t *key_iv = k + 45;    /* 16 bytes */
-    const uint8_t *rsc = k + 61;       /* 8 bytes */
-    /* k + 69: 8 bytes Key ID / reserved */
-    const uint8_t *mic = k + 77;       /* 16 bytes */
+    const uint8_t *nonce = k + 13;
+    const uint8_t *key_iv = k + 45;
+    const uint8_t *rsc = k + 61;
+    const uint8_t *key_id = k + 69;
+    const uint8_t *mic = k + 77;
     uint16_t kd_len = bedcode_read_u16(k + 93);
 
     char flags_str[96];
     format_key_info_flags(key_info, flags_str, sizeof(flags_str));
     const char *hs_msg = detect_handshake_msg(key_info);
 
-    bedcode_add_field(out, "EAPOL-Key", "Handshake", "%s", hs_msg);
-    bedcode_add_field(out, "EAPOL-Key", "Descriptor", "%s (%u)",
-                      (desc_type == 2) ? "RSN / IEEE 802.11i" : (desc_type == 254) ? "WPA" : "Other",
-                      desc_type);
-    bedcode_add_field(out, "EAPOL-Key", "Key Version", "%u — %s",
-                      key_desc_ver, key_desc_version_name(key_desc_ver));
-    bedcode_add_field(out, "EAPOL-Key", "Key Info", "0x%04x [%s]", key_info, flags_str);
-    bedcode_add_field(out, "EAPOL-Key", "Key Len", "%u bytes", key_len);
-    bedcode_add_field(out, "EAPOL-Key", "Replay Counter", "%llu", (unsigned long long)replay);
+    bedcode_add_field_at(out, "EAPOL-Key", "Handshake", body_off + 1, 2, "%s", hs_msg);
+    bedcode_add_field_at(out, "EAPOL-Key", "Descriptor", body_off + 0, 1, "%s (%u)",
+                         (desc_type == 2) ? "RSN / IEEE 802.11i" : (desc_type == 254) ? "WPA" : "Other",
+                         desc_type);
+    bedcode_add_field_at(out, "EAPOL-Key", "Key Version", body_off + 1, 2, "%u — %s",
+                         key_desc_ver, key_desc_version_name(key_desc_ver));
+    bedcode_add_field_at(out, "EAPOL-Key", "Key Info", body_off + 1, 2, "0x%04x [%s]", key_info, flags_str);
+    bedcode_add_field_at(out, "EAPOL-Key", "Key Len", body_off + 3, 2, "%u bytes", key_len);
+    bedcode_add_field_at(out, "EAPOL-Key", "Replay Counter", body_off + 5, 8, "%llu", (unsigned long long)replay);
 
     if (!is_all_zero(nonce, 32)) {
         char nonce_hex[72];
         bedcode_format_hex(nonce, 32, nonce_hex, sizeof(nonce_hex));
         const char *label = (key_info & 0x0080) ? "ANonce" : "SNonce";
-        bedcode_add_field(out, "EAPOL-Key", label, "%s", nonce_hex);
+        bedcode_add_field_at(out, "EAPOL-Key", label, body_off + 13, 32, "%s", nonce_hex);
     }
     if (!is_all_zero(key_iv, 16)) {
         char iv_hex[40];
         bedcode_format_hex(key_iv, 16, iv_hex, sizeof(iv_hex));
-        bedcode_add_field(out, "EAPOL-Key", "Key IV", "%s", iv_hex);
+        bedcode_add_field_at(out, "EAPOL-Key", "Key IV", body_off + 45, 16, "%s", iv_hex);
     }
     if (!is_all_zero(rsc, 8)) {
         char rsc_hex[24];
         bedcode_format_hex(rsc, 8, rsc_hex, sizeof(rsc_hex));
-        bedcode_add_field(out, "EAPOL-Key", "Key RSC", "%s", rsc_hex);
+        bedcode_add_field_at(out, "EAPOL-Key", "Key RSC", body_off + 61, 8, "%s", rsc_hex);
+    }
+    if (!is_all_zero(key_id, 8)) {
+        char id_hex[24];
+        bedcode_format_hex(key_id, 8, id_hex, sizeof(id_hex));
+        bedcode_add_field_at(out, "EAPOL-Key", "Key ID", body_off + 69, 8, "%s", id_hex);
     }
     if ((key_info & 0x0100) || !is_all_zero(mic, 16)) {
         char mic_hex[40];
         bedcode_format_hex(mic, 16, mic_hex, sizeof(mic_hex));
-        bedcode_add_field(out, "EAPOL-Key", "Key MIC", "%s", mic_hex);
+        bedcode_add_field_at(out, "EAPOL-Key", "Key MIC", body_off + 77, 16, "%s", mic_hex);
     }
 
-    bedcode_add_field(out, "EAPOL-Key", "Key Data Len", "%u bytes", kd_len);
+    bedcode_add_field_at(out, "EAPOL-Key", "Key Data Len", body_off + 93, 2, "%u bytes", kd_len);
 
     size_t kd_off = body_off + EAPOL_KEY_MIN_LEN;
     size_t kd_avail = (len > kd_off) ? (len - kd_off) : 0;
     size_t kd_use = (kd_len < kd_avail) ? kd_len : kd_avail;
     if (kd_use > 0) {
-        decode_eapol_key_data(data + kd_off, kd_use, (key_info & 0x1000) != 0, out);
+        decode_eapol_key_data(data + kd_off, kd_off, kd_use, (key_info & 0x1000) != 0, out);
     }
 
     snprintf(out->summary, sizeof(out->summary), "%s (%s -> %s)",

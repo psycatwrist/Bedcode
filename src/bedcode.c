@@ -79,11 +79,13 @@ bedcode_link_t bedcode_link_from_name(const char *datalink_name) {
     return BEDCODE_LINK_UNKNOWN;
 }
 
-int bedcode_add_field(bedcode_packet_t *pkt,
-                      const char *layer,
-                      const char *key,
-                      const char *fmt,
-                      ...) {
+static int add_field_v(bedcode_packet_t *pkt,
+                       const char *layer,
+                       const char *key,
+                       size_t offset,
+                       size_t length,
+                       const char *fmt,
+                       va_list args) {
     if (pkt == NULL || key == NULL || fmt == NULL) {
         return -1;
     }
@@ -94,14 +96,38 @@ int bedcode_add_field(bedcode_packet_t *pkt,
     bedcode_field_t *f = &pkt->fields[pkt->field_count];
     bedcode_copy_str(f->layer, sizeof(f->layer), (layer != NULL) ? layer : "CUSTOM");
     bedcode_copy_str(f->key, sizeof(f->key), key);
+    f->offset = (offset > 65535u) ? 65535u : (uint16_t)offset;
+    f->length = (length > 65535u) ? 65535u : (uint16_t)length;
 
-    va_list args;
-    va_start(args, fmt);
     vsnprintf(f->value, sizeof(f->value), fmt, args);
-    va_end(args);
-
     pkt->field_count++;
     return 0;
+}
+
+int bedcode_add_field(bedcode_packet_t *pkt,
+                      const char *layer,
+                      const char *key,
+                      const char *fmt,
+                      ...) {
+    va_list args;
+    va_start(args, fmt);
+    int rc = add_field_v(pkt, layer, key, 0, 0, fmt, args);
+    va_end(args);
+    return rc;
+}
+
+int bedcode_add_field_at(bedcode_packet_t *pkt,
+                         const char *layer,
+                         const char *key,
+                         size_t offset,
+                         size_t length,
+                         const char *fmt,
+                         ...) {
+    va_list args;
+    va_start(args, fmt);
+    int rc = add_field_v(pkt, layer, key, offset, length, fmt, args);
+    va_end(args);
+    return rc;
 }
 
 const bedcode_field_t *bedcode_find_field(const bedcode_packet_t *pkt,

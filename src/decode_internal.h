@@ -49,7 +49,7 @@ void bedcode_format_ascii_safe(const uint8_t *bytes, size_t n, char *buf, size_t
 /* Layer 2 decoders (decode_l2.c) */
 void bedcode_decode_ethernet(const uint8_t *data, size_t len, bedcode_packet_t *out);
 void bedcode_decode_linux_sll(const uint8_t *data, size_t len, bedcode_packet_t *out);
-void bedcode_decode_arp(const uint8_t *data, size_t len, bedcode_packet_t *out);
+void bedcode_decode_arp(const uint8_t *data, size_t len, size_t offset, bedcode_packet_t *out);
 void bedcode_dispatch_ethertype(uint16_t ethertype,
                                 const uint8_t *data,
                                 size_t len,
@@ -76,6 +76,7 @@ void bedcode_decode_tcp(const uint8_t *data, size_t len, size_t offset, bedcode_
 void bedcode_decode_udp(const uint8_t *data, size_t len, size_t offset, bedcode_packet_t *out);
 void bedcode_decode_icmp(const uint8_t *data, size_t len, size_t offset, bedcode_packet_t *out);
 void bedcode_decode_icmpv6(const uint8_t *data, size_t len, size_t offset, bedcode_packet_t *out);
+void bedcode_decode_igmp(const uint8_t *data, size_t len, size_t offset, bedcode_packet_t *out);
 
 /* Layer 7 payload decoders (decode_l7.c) */
 void bedcode_decode_l7_udp(const uint8_t *data, size_t len, size_t offset,

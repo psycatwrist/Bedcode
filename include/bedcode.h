@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-#define BEDCODE_MAX_FIELDS  64
+#define BEDCODE_MAX_FIELDS  80
 #define BEDCODE_LAYER_LEN   16
 #define BEDCODE_KEY_LEN     32
 #define BEDCODE_VALUE_LEN   128
@@ -36,6 +36,8 @@ typedef struct bedcode_field {
     char layer[BEDCODE_LAYER_LEN];  /* e.g. "ETH", "ARP", "IPv4", "TCP", "CUSTOM" */
     char key[BEDCODE_KEY_LEN];      /* e.g. "Flags", "TTL", "Operation" */
     char value[BEDCODE_VALUE_LEN];  /* e.g. "SYN, ACK", "64", "Request (1)" */
+    uint16_t offset;                /* Byte offset from start of raw packet */
+    uint16_t length;                /* Span length in bytes (0 if derived/synthetic) */
 } bedcode_field_t;
 
 /**
@@ -90,6 +92,18 @@ int bedcode_add_field(bedcode_packet_t *pkt,
                       const char *key,
                       const char *fmt,
                       ...);
+
+/**
+ * Appends a decoded field along with its exact byte range [offset, offset+length)
+ * in the original raw packet buffer (used for Wireshark-style highlighting).
+ */
+int bedcode_add_field_at(bedcode_packet_t *pkt,
+                         const char *layer,
+                         const char *key,
+                         size_t offset,
+                         size_t length,
+                         const char *fmt,
+                         ...);
 
 /**
  * Finds the first decoded field matching `key` (and optionally `layer`; pass
