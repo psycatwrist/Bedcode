@@ -42,17 +42,25 @@ protocol Radiotap {
     if fc_type == 0 {
         next wifi_fc = wifi_fc
     } else {
-        if fc_type == 2 {
-            # QoS Data (subtype 8) carries an extra 2-byte QoS Control field
-            if fc_subtype == 8 {
-                if avail >= 2 {
-                    field qos_ctrl u16 label "QoS Control" format hex
+        if fc_type == 1 {
+            # Control frames: RTS (5040), CTS (5041), ACK (5042), BlockAck (5043)
+            next wifi_fc = wifi_fc
+        } else {
+            if fc_type == 2 {
+                # QoS Data (subtype 8) carries an extra 2-byte QoS Control field
+                if fc_subtype == 8 {
+                    if avail >= 2 {
+                        field qos_ctrl u16 label "QoS Control" format hex
+                    }
                 }
-            }
-            # Chain LLC/SNAP-encapsulated EAPOL (802.1X / WPA 4-way handshake) -> id 4000
-            if bytes[0, 8] == "aa aa 03 00 00 00 88 8e" {
-                skip 8
-                next ethertype = 0x888e
+                # Chain LLC/SNAP-encapsulated EAPOL (802.1X / WPA 4-way handshake) -> id 4000
+                if bytes[0, 8] == "aa aa 03 00 00 00 88 8e" {
+                    skip 8
+                    next ethertype = 0x888e
+                } else {
+                    # Data / NullData / QoS Data frames (5060, 5070)
+                    next wifi_fc = wifi_fc
+                }
             }
         }
     }
