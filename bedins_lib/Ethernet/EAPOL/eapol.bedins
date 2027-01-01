@@ -4,6 +4,9 @@ protocol EAPOL {
     id 4000
     when ethertype == 0x888e
     layer "EAPOL"
+    category "Ethernet/EAPOL"
+    short "Carries Wi-Fi WPA2/WPA3 login and 4-way handshake messages"
+    long "Before a device is allowed to send normal internet traffic on a protected network, EAPOL carries the security handshake that proves both sides know the Wi-Fi password and derives fresh encryption keys."
     endian big
 
     field version  u8  label "802.1X Version" enum {

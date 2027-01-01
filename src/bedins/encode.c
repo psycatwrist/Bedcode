@@ -246,6 +246,27 @@ static void emit_schema_fields(const bi_block_t *blk, int big_endian, bi_jbuf_t 
     }
 }
 
+static void derive_category(const bi_protocol_t *pr, const char *path, char *out, size_t out_sz) {
+    if (pr->category[0] != '\0') {
+        snprintf(out, out_sz, "%s", pr->category);
+        return;
+    }
+    const char *marker = "bedins_lib/";
+    const char *p = (path != NULL) ? strstr(path, marker) : NULL;
+    if (p != NULL) {
+        p += strlen(marker);
+        const char *slash = strrchr(p, '/');
+        if (slash != NULL && slash > p) {
+            size_t n = (size_t)(slash - p);
+            if (n >= out_sz) n = out_sz - 1;
+            memcpy(out, p, n);
+            out[n] = '\0';
+            return;
+        }
+    }
+    snprintf(out, out_sz, "Other");
+}
+
 int bedins_list_schemas_json(const bedins_engine_t *engine,
                              char **out_json,
                              char *errbuf,
@@ -267,10 +288,18 @@ int bedins_list_schemas_json(const bedins_engine_t *engine,
             if (pr->id == 0) continue;
             if (!first) bi_jb_ch(&jb, ',');
             first = 0;
+            char cat[96];
+            derive_category(pr, f->path, cat, sizeof(cat));
             bi_jb_fmt(&jb, "{\"bedcode_id\":%u,\"name\":", (unsigned)pr->id);
             bi_jb_json_str(&jb, pr->name);
             bi_jb_str(&jb, ",\"layer\":");
             bi_jb_json_str(&jb, pr->layer);
+            bi_jb_str(&jb, ",\"category\":");
+            bi_jb_json_str(&jb, cat);
+            bi_jb_str(&jb, ",\"short_desc\":");
+            bi_jb_json_str(&jb, pr->short_desc);
+            bi_jb_str(&jb, ",\"long_desc\":");
+            bi_jb_json_str(&jb, pr->long_desc);
             bi_jb_str(&jb, ",\"endian\":");
             bi_jb_json_str(&jb, pr->big_endian ? "big" : "little");
             bi_jb_str(&jb, ",\"file\":");
@@ -310,12 +339,21 @@ int bedins_schema_json(const bedins_engine_t *engine,
     const bi_file_t *f = &engine->files[fidx];
     const bi_protocol_t *pr = &f->protos[pidx];
 
+    char cat[96];
+    derive_category(pr, f->path, cat, sizeof(cat));
+
     bi_jbuf_t jb;
     bi_jb_init(&jb);
     bi_jb_fmt(&jb, "{\"bedcode_id\":%u,\"name\":", (unsigned)pr->id);
     bi_jb_json_str(&jb, pr->name);
     bi_jb_str(&jb, ",\"layer\":");
     bi_jb_json_str(&jb, pr->layer);
+    bi_jb_str(&jb, ",\"category\":");
+    bi_jb_json_str(&jb, cat);
+    bi_jb_str(&jb, ",\"short_desc\":");
+    bi_jb_json_str(&jb, pr->short_desc);
+    bi_jb_str(&jb, ",\"long_desc\":");
+    bi_jb_json_str(&jb, pr->long_desc);
     bi_jb_str(&jb, ",\"endian\":");
     bi_jb_json_str(&jb, pr->big_endian ? "big" : "little");
     bi_jb_str(&jb, ",\"file\":");

@@ -1,0 +1,21 @@
+# BSD / Linux Loopback (NULL) Framing
+
+protocol Loopback {
+    id 1020
+    when link == "NULL"
+    layer "LOOPBACK"
+    category "Link/Loopback"
+    endian little
+    short "Local machine self-talk frame header (no physical wire)"
+    long "When a program on your computer talks to itself via 127.0.0.1 (localhost), packets never touch a network cable or Wi-Fi radio. The operating system wraps them in a tiny 4-byte family tag just to say whether the message inside is IPv4 or IPv6."
+
+    field family u32 label "Address Family" hint "2 = IPv4, 10/24/28/30 = IPv6" enum {
+        2: "IPv4",
+        10: "IPv6 (Linux)",
+        24: "IPv6 (OpenBSD)",
+        28: "IPv6 (FreeBSD)",
+        30: "IPv6 (macOS)"
+    }
+
+    summary "Loopback family={family}"
+}

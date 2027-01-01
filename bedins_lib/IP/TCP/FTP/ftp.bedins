@@ -9,6 +9,9 @@ protocol FTP {
     when ascii[0, 5] == "RETR "
     when ascii[0, 5] == "STOR "
     layer "FTP"
+    category "IP/TCP/FTP"
+    short "Classic plain-text file upload/download protocol"
+    long "One of the earliest internet protocols for copying files between servers using simple text commands like USER, PASS, RETR, and STOR (unencrypted — use SFTP on real networks)."
     endian big
 
     field message rest label "FTP Line" format ascii

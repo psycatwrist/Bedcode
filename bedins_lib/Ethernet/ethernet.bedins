@@ -4,6 +4,9 @@ protocol Ethernet {
     id 1000
     when link == "EN10MB"
     layer "ETH"
+    category "Ethernet/Frame"
+    short "Standard wired LAN envelope wrapping almost all local network traffic"
+    long "Every message crossing an Ethernet cable needs a sender MAC address, a destination MAC address, and a label saying what protocol is inside. Ethernet II is that outer shipping envelope."
     endian big
 
     field dst_mac   mac label "Destination MAC" hint "Target MAC address (ff:ff:ff:ff:ff:ff for broadcast)"

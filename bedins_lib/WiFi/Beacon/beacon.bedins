@@ -4,6 +4,9 @@ protocol WiFiBeacon {
     id 5010
     when wifi_fc == 0x0080
     layer "BEACON"
+    category "WiFi/Beacon"
+    short "Periodic broadcast advertising a Wi-Fi network's name, channel, and security"
+    long "Access points shout a Beacon roughly 10 times every second so your phone can list nearby Wi-Fi networks, see whether they require a password (WPA2/WPA3), and know which channel to join."
     endian little
 
     field timestamp       u64 label "Timestamp (TSFT)" format hex

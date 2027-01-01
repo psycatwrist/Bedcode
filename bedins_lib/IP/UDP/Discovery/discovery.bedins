@@ -1,0 +1,31 @@
+# mDNS & SSDP Local Service Discovery
+
+protocol mDNS {
+    id 7110
+    when port == 5353
+    layer "mDNS"
+    category "IP/UDP/mDNS"
+    endian big
+    short "Zero-config local name lookup (.local) for printers and AirDrop"
+    long "When your laptop finds a printer or Chromecast on home Wi-Fi without configuring any DNS server, it shouts a multicast mDNS question ('Who is office-printer.local?') and the device answers directly."
+
+    field tx_id   u16  label "Transaction ID" hint "Usually 0 in multicast DNS" format hex
+    field flags   u16  label "Flags" hint "0x0000 query, 0x8400 authoritative answer" format hex
+    field qdcount u16  label "Questions" hint "Number of name queries"
+    field ancount u16  label "Answers" hint "Number of answer records"
+    field body    rest label "DNS Records" hint "Query/answer names and IP records"
+    summary "mDNS q={qdcount} a={ancount}"
+}
+
+protocol SSDP {
+    id 7120
+    when port == 1900
+    layer "SSDP"
+    category "IP/UDP/SSDP"
+    endian big
+    short "UPnP discovery letting smart TVs, consoles, and routers find each other"
+    long "Smart TVs, game consoles, and media servers periodically shout plain-text HTTP-like SSDP announcements over multicast UDP 1900 so apps on your phone automatically discover devices on your home Wi-Fi."
+
+    field body rest label "SSDP Text Header" hint "M-SEARCH or NOTIFY lines" format ascii
+    summary "SSDP Discovery"
+}

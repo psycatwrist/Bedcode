@@ -4,6 +4,9 @@ protocol ARP {
     id 1010
     when ethertype == 0x0806
     layer "ARP"
+    category "Ethernet/ARP"
+    short "Asks 'Who has this IP address?' to learn a device's hardware MAC address"
+    long "Programs know IP addresses like 192.168.1.1, but network cards only deliver frames to hardware MAC addresses. ARP bridges that gap by shouting on the local LAN so the owner replies with its MAC."
     endian big
 
     field htype u16  label "Hardware Type" hint "1 for Ethernet" enum { 1: "Ethernet" }

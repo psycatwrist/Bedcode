@@ -4,6 +4,9 @@ protocol SSH {
     id 7020
     when ascii[0, 4] == "SSH-"
     layer "SSH"
+    category "IP/TCP/SSH"
+    short "Encrypted remote terminal login and secure file transfer"
+    long "SSH lets you securely log into another computer's command line over an untrusted network without anyone being able to read or tamper with your keystrokes."
     endian big
 
     field banner rest label "SSH Banner" format ascii

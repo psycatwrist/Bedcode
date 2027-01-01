@@ -5,6 +5,9 @@ protocol DHCP {
     when port == 67
     when port == 68
     layer "DHCP"
+    category "IP/UDP/DHCP"
+    short "Automatically hands out IP addresses, gateways, and DNS settings"
+    long "Without DHCP you would have to manually type an IP address every time you joined Wi-Fi. Your device asks for settings when it connects, and the router leases it a fresh address automatically."
     endian big
 
     field op      u8   label "Operation" enum {

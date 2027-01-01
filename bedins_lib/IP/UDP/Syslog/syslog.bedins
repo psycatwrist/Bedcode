@@ -1,0 +1,14 @@
+# Syslog (RFC 3164 / UDP 514)
+
+protocol Syslog {
+    id 7080
+    when port == 514
+    layer "SYSLOG"
+    category "IP/UDP/Syslog"
+    endian big
+    short "Standardized log messages sent from routers and servers"
+    long "Instead of storing error logs only inside each device where they might be lost during a crash, routers, switches, and servers stream short plain-text Syslog messages to a central monitoring server."
+
+    field message rest label "Syslog Message" hint "Priority <PRI> followed by timestamp and log text" format ascii
+    summary "Syslog: {message}"
+}

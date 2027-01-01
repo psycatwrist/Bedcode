@@ -6,6 +6,9 @@ protocol HTTP {
     when ascii[0, 5] == "POST "
     when ascii[0, 5] == "HTTP/"
     layer "HTTP"
+    category "IP/TCP/HTTP"
+    short "Plain-text request/response protocol powering the web and REST APIs"
+    long "HTTP is the simple language browsers and servers speak to fetch web pages, JSON data, and files (GET /index.html, POST /api/send)."
     endian big
 
     field payload rest label "HTTP Message" format ascii

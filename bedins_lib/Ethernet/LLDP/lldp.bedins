@@ -1,0 +1,14 @@
+# Link Layer Discovery Protocol (LLDP)
+
+protocol LLDP {
+    id 1050
+    when ethertype == 0x88cc
+    layer "LLDP"
+    category "Ethernet/LLDP"
+    endian big
+    short "Neighbor announcement between switches, routers, and wired devices"
+    long "LLDP is how wired network gear introduces itself to its direct cable neighbor ('I am Switch-A, port 4'). Network admins rely on it to draw accurate wiring maps without physically tracing cables through walls."
+
+    field tlvs rest label "LLDP TLV Entries" hint "Sequence of Type-Length-Value neighbor info blocks"
+    summary "LLDP Neighbor Discovery"
+}

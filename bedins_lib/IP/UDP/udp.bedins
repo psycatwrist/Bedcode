@@ -4,6 +4,9 @@ protocol UDP {
     id 3010
     when ip_proto == 17
     layer "UDP"
+    category "IP/UDP"
+    short "Lightweight, fire-and-forget datagrams (DNS, video calls, gaming)"
+    long "Sometimes waiting to resend a lost packet hurts more than losing it — like live voice chat or quick DNS lookups. UDP skips connections and sends messages immediately with just an 8-byte header."
     endian big
 
     field src_port u16 label "Source Port" hint "Ephemeral sender port (e.g. 54321)"

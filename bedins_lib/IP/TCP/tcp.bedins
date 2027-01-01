@@ -4,6 +4,9 @@ protocol TCP {
     id 3000
     when ip_proto == 6
     layer "TCP"
+    category "IP/TCP"
+    short "Reliable, ordered byte stream (web, SSH, email, file transfers)"
+    long "IP can drop, duplicate, or reorder packets along the way. TCP numbers every byte, confirms delivery with ACKs, and resends lost pieces so websites and downloads arrive intact and in order."
     endian big
 
     field src_port   u16 label "Source Port" hint "Sender port (e.g. 51234)"

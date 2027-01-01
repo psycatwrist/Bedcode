@@ -4,6 +4,9 @@ protocol IPv6 {
     id 2010
     when ethertype == 0x86dd
     layer "IPv6"
+    category "IP/IPv6"
+    short "Modern 128-bit internet address envelope replacing IPv4"
+    long "The world ran out of 4-billion IPv4 addresses. IPv6 expands addresses to 128 bits, simplifies the header for faster routing, and gives every phone, laptop, and smart device its own address."
     endian big
 
     field vtf         u32  label "Ver / TC / Flow" format hex

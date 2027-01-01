@@ -1,0 +1,15 @@
+# Wake-on-LAN (WoL) Magic Packet
+
+protocol WakeOnLAN {
+    id 1060
+    when ethertype == 0x0842
+    layer "WOL"
+    category "Ethernet/WoL"
+    endian big
+    short "Magic packet that wakes a sleeping or powered-off PC"
+    long "Wake-on-LAN sends a special pattern (six FF bytes followed by the target computer's MAC address repeated 16 times). A standby network card constantly watches for this exact sequence and presses the virtual power button when it hears its own name."
+
+    field sync bytes[6] label "Sync Stream" hint "Must be ff ff ff ff ff ff"
+    field body rest     label "Repeated Target MACs" hint "Target MAC address repeated 16 times"
+    summary "Wake-on-LAN Magic Packet"
+}

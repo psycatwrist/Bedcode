@@ -4,6 +4,9 @@ protocol ICMPv6 {
     id 3040
     when ip_proto == 58
     layer "ICMPv6"
+    category "IP/ICMPv6"
+    short "IPv6 diagnostics, ping6, and neighbor/router discovery"
+    long "ICMPv6 does everything ICMP does for IPv4, plus replaces ARP on IPv6 networks through Neighbor Solicitation and Router Advertisement messages."
     endian big
 
     field type     u8  label "Type" enum {

@@ -1,0 +1,15 @@
+# Generic Routing Encapsulation (GRE)
+
+protocol GRE {
+    id 2020
+    when ip_proto == 47
+    layer "GRE"
+    category "IP/GRE"
+    endian big
+    short "Simple tunneling wrapper carrying one protocol inside IP"
+    long "GRE works like putting one sealed envelope inside a larger envelope. It lets routers carry private LAN traffic or non-IP protocols safely across the regular internet between two offices."
+
+    field flags    u16 label "Flags & Version" hint "Indicates optional checksum/key/sequence fields" format hex
+    field protocol u16 label "Encapsulated Protocol" hint "EtherType of inner packet (e.g. 0x0800 IPv4)" format hex
+    summary "GRE Tunnel proto={protocol}"
+}

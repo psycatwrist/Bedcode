@@ -4,6 +4,9 @@ protocol IGMP {
     id 3030
     when ip_proto == 2
     layer "IGMP"
+    category "IP/IGMP"
+    short "Lets devices join or leave IPv4 multicast groups"
+    long "When streaming IPTV or local discovery traffic to many listeners at once, IGMP tells the router which devices actually care so it doesn't flood ports that aren't watching."
     endian big
 
     field type     u8   label "Type" enum {

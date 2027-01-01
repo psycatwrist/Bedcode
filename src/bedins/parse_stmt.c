@@ -224,6 +224,27 @@ static int parse_stmt(bi_parser_t *ps, bi_block_t *blk, bi_protocol_t *proto_opt
         bi_advance(ps);
         return 0;
     }
+    if (proto_opt != NULL && strcmp(kw, "category") == 0) {
+        bi_advance(ps);
+        if (bi_expect(ps, TOK_STRING, "hierarchy category string") != 0) return -1;
+        bi_copy_str(proto_opt->category, sizeof(proto_opt->category), ps->cur.text);
+        bi_advance(ps);
+        return 0;
+    }
+    if (proto_opt != NULL && (strcmp(kw, "short") == 0 || strcmp(kw, "desc") == 0)) {
+        bi_advance(ps);
+        if (bi_expect(ps, TOK_STRING, "short description string") != 0) return -1;
+        bi_copy_str(proto_opt->short_desc, sizeof(proto_opt->short_desc), ps->cur.text);
+        bi_advance(ps);
+        return 0;
+    }
+    if (proto_opt != NULL && strcmp(kw, "long") == 0) {
+        bi_advance(ps);
+        if (bi_expect(ps, TOK_STRING, "long explanation string") != 0) return -1;
+        bi_copy_str(proto_opt->long_desc, sizeof(proto_opt->long_desc), ps->cur.text);
+        bi_advance(ps);
+        return 0;
+    }
 
     bi_stmt_t st;
     memset(&st, 0, sizeof(st));

@@ -4,6 +4,9 @@ protocol Radiotap {
     id 5000
     when link == "IEEE802_11_RADIO"
     layer "RADIOTAP"
+    category "WiFi/Radiotap"
+    short "Radio metadata wrapper added by Wi-Fi cards in monitor mode"
+    long "Real Wi-Fi waves carry extra physical info — signal strength (dBm), channel frequency, and data rate — that isn't inside the 802.11 packet itself. Drivers prepend this Radiotap header when capturing."
     endian little
 
     field rt_version u8  label "Version"

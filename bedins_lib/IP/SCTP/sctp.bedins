@@ -1,0 +1,17 @@
+# Stream Control Transmission Protocol (SCTP)
+
+protocol SCTP {
+    id 3050
+    when ip_proto == 132
+    layer "SCTP"
+    category "IP/SCTP"
+    endian big
+    short "Message-oriented reliable transport used in telecom and WebRTC"
+    long "Like TCP, SCTP guarantees reliable delivery, but it keeps individual messages cleanly framed and can switch seamlessly between multiple IP paths if one network link drops. Phone carriers and browser WebRTC data channels rely on it heavily."
+
+    field src_port u16 label "Source Port" hint "Sender SCTP port"
+    field dst_port u16 label "Destination Port" hint "Target SCTP port"
+    field vtag     u32 label "Verification Tag" hint "Session ID preventing spoofed packets" format hex
+    field checksum u32 label "CRC32C Checksum" hint "Integrity checksum" format hex
+    summary "SCTP {src_port} -> {dst_port}"
+}

@@ -1,0 +1,59 @@
+# IEEE 802.11 Control Frames (RTS, CTS, ACK, BlockAck)
+
+protocol WiFiRTS {
+    id 5040
+    when wifi_fc == 0x00b4
+    layer "WIFI_RTS"
+    category "WiFi/Control"
+    endian little
+    short "Request to Send — asks permission to speak on busy Wi-Fi"
+    long "Because everyone shares the same Wi-Fi airwaves, two devices talking at once garble each other's signal. Before sending a big packet, a device broadcasts RTS to politely reserve a short quiet window from the access point."
+
+    field duration u16 label "Duration (us)" hint "Microseconds requested to reserve the air"
+    field ra       mac label "Receiver (AP MAC)" hint "Device asked to grant airtime"
+    field ta       mac label "Transmitter MAC" hint "Device requesting airtime"
+    summary "802.11 RTS {ta} -> {ra}"
+}
+
+protocol WiFiCTS {
+    id 5041
+    when wifi_fc == 0x00c4
+    layer "WIFI_CTS"
+    category "WiFi/Control"
+    endian little
+    short "Clear to Send — grants quiet airtime on Wi-Fi"
+    long "When the access point hears an RTS, it replies with CTS so even distant devices that couldn't hear the requester know to stay silent briefly. This prevents hidden-node collisions on crowded Wi-Fi networks."
+
+    field duration u16 label "Duration (us)" hint "Microseconds other devices should stay quiet"
+    field ra       mac label "Receiver MAC" hint "Device allowed to transmit now"
+    summary "802.11 CTS -> {ra}"
+}
+
+protocol WiFiACK {
+    id 5042
+    when wifi_fc == 0x00d4
+    layer "WIFI_ACK"
+    category "WiFi/Control"
+    endian little
+    short "Wi-Fi acknowledgment confirming a frame arrived cleanly"
+    long "Radio signals suffer interference and drop packets far more than cables. Every time a Wi-Fi device receives a normal frame intact, it immediately sends this tiny 14-byte ACK back so the sender knows it doesn't have to retransmit."
+
+    field duration u16 label "Duration (us)" hint "Usually 0"
+    field ra       mac label "Receiver MAC" hint "Original sender receiving the receipt"
+    summary "802.11 ACK -> {ra}"
+}
+
+protocol WiFiBlockAck {
+    id 5043
+    when wifi_fc == 0x0094
+    layer "WIFI_BACK"
+    category "WiFi/Control"
+    endian little
+    short "Confirms dozens of Wi-Fi frames in one compact receipt"
+    long "Instead of pausing to send a separate ACK after every single packet on fast modern Wi-Fi, devices send a burst of frames and receive one BlockAck bitmap marking exactly which ones arrived and which need a resend."
+
+    field duration u16 label "Duration (us)" hint "NAV reservation time"
+    field ra       mac label "Receiver MAC" hint "Sender being acknowledged"
+    field ta       mac label "Transmitter MAC" hint "Receiver sending the summary"
+    summary "802.11 BlockAck {ta} -> {ra}"
+}

@@ -7,6 +7,9 @@ protocol SMTP {
     when ascii[0, 5] == "MAIL "
     when ascii[0, 5] == "RCPT "
     layer "SMTP"
+    category "IP/TCP/SMTP"
+    short "Protocol used to send and relay email between mail servers"
+    long "Every time you hit Send on an email, SMTP hands it off from server to server using simple text verbs (EHLO, MAIL, RCPT) until it reaches the recipient's inbox."
     endian big
 
     field message rest label "SMTP Line" format ascii

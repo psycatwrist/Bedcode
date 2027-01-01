@@ -4,6 +4,9 @@ protocol WiFiAuth {
     id 5030
     when wifi_fc == 0x00b0
     layer "WIFI_AUTH"
+    category "WiFi/Management"
+    short "First step of joining Wi-Fi — checks basic identity before associating"
+    long "Before a device can formally join a Wi-Fi router, it exchanges tiny Authentication frames (Open System or SAE for WPA3) to start the connection handshake."
     endian little
 
     field auth_algo   u16 label "Authentication Algorithm" enum {
@@ -26,6 +29,9 @@ protocol WiFiDeauth {
     id 5031
     when wifi_fc == 0x00c0
     layer "WIFI_DEAUTH"
+    category "WiFi/Management"
+    short "Tells a device 'You have been disconnected from this Wi-Fi network'"
+    long "Routers and clients send Deauthentication frames to cleanly drop a session (e.g. shutting down, wrong password, or moving out of range). Because legacy deauth frames are unencrypted, they're closely watched in security audits."
     endian little
 
     field reason_code u16 label "Reason Code" enum {
@@ -47,6 +53,9 @@ protocol WiFiDisassoc {
     id 5032
     when wifi_fc == 0x00a0
     layer "WIFI_DISASSOC"
+    category "WiFi/Management"
+    short "Drops active Wi-Fi association while leaving authentication state"
+    long "Sent when a router restarts, kicks an idle client, or asks a device to roam to a stronger access point without completely tearing down low-level state."
     endian little
 
     field reason_code u16 label "Reason Code" enum {
@@ -63,6 +72,9 @@ protocol WiFiAssocReq {
     id 5033
     when wifi_fc == 0x0000
     layer "WIFI_ASSOC_REQ"
+    category "WiFi/Management"
+    short "Device formally asking the router 'Please let me join your network'"
+    long "Right after authentication, your phone sends an Association Request listing the speeds, channels, and Wi-Fi features it supports so the router can allocate a slot."
     endian little
 
     field capabilities    u16 label "Capabilities" format hex
@@ -78,6 +90,9 @@ protocol WiFiAssocResp {
     id 5034
     when wifi_fc == 0x0010
     layer "WIFI_ASSOC_RESP"
+    category "WiFi/Management"
+    short "Router replying 'Welcome aboard!' (or error code) with an Association ID"
+    long "Confirms the device successfully joined the Wi-Fi network and assigns it a numeric Association ID (AID) used for power-saving and delivery tracking."
     endian little
 
     field capabilities u16 label "Capabilities" format hex

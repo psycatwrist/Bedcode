@@ -4,6 +4,9 @@ protocol ICMP {
     id 3020
     when ip_proto == 1
     layer "ICMP"
+    category "IP/ICMP"
+    short "Network health, error reports, and 'ping' reachability tests"
+    long "When a packet cannot reach its destination or a hop limit expires, routers send back an ICMP note explaining why. Tools like ping and traceroute rely on ICMP to diagnose broken links."
     endian big
 
     field type     u8  label "Type" enum {

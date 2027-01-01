@@ -5,6 +5,9 @@ protocol TLS {
     when bytes[0, 2] == 0x1603
     when bytes[0, 2] == 0x1703
     layer "TLS"
+    category "IP/TCP/TLS"
+    short "Encrypted tunnel protecting HTTPS web traffic from eavesdropping"
+    long "Plain HTTP lets anyone on the same Wi-Fi read passwords and pages. TLS wraps HTTP in strong encryption and verifies the server's identity certificate before any private data moves."
     endian big
 
     field content_type u8  label "Record Type" enum {

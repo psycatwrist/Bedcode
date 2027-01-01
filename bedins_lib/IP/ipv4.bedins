@@ -4,6 +4,9 @@ protocol IPv4 {
     id 2000
     when ethertype == 0x0800
     layer "IPv4"
+    category "IP/IPv4"
+    short "Classic 32-bit internet address envelope routing packets across networks"
+    long "Ethernet only reaches neighbors on the same local wire. IPv4 adds global source and destination addresses plus a hop counter (TTL) so routers across the world can forward the packet step by step."
     endian big
 
     field ver_ihl   u8   label "Version / IHL" hint "Usually 0x45 (IPv4 + 20-byte header)" format hex

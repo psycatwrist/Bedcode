@@ -1,0 +1,26 @@
+# Linux Cooked Capture v1 (SLL)
+
+protocol LinuxSLL {
+    id 1030
+    when link == "LINUX_SLL"
+    layer "SLL"
+    category "Link/LinuxSLL"
+    endian big
+    short "Synthetic header used when capturing on 'any' Linux interface"
+    long "When you listen on all network cards at once ('any'), different cards use different headers (Ethernet, Wi-Fi, VPN tunnels). Linux invented this uniform 16-byte wrapper so capture tools can show every packet in one clean table regardless of where it came from."
+
+    field pkt_type  u16      label "Packet Type" hint "0=Sent to us, 1=Broadcast, 2=Multicast, 4=Sent by us" enum {
+        0: "Unicast to us",
+        1: "Broadcast",
+        2: "Multicast",
+        3: "Other host",
+        4: "Outgoing"
+    }
+    field arphrd    u16      label "Link-Layer Type" hint "1 = Ethernet, 772 = Loopback"
+    field addr_len  u16      label "Address Length" hint "Usually 6 for MAC addresses"
+    field addr      bytes[8] label "Link Address" hint "First addr_len bytes hold the sender MAC"
+    field ethertype u16      label "Protocol" hint "0x0800=IPv4, 0x86dd=IPv6, 0x0806=ARP" format hex
+
+    next ethertype = ethertype
+    summary "SLL {pkt_type} proto={ethertype}"
+}

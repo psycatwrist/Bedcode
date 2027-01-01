@@ -4,6 +4,9 @@ protocol WiFiProbeReq {
     id 5020
     when wifi_fc == 0x0040
     layer "PROBE_REQ"
+    category "WiFi/Management"
+    short "Client shouting 'Is my saved Wi-Fi network nearby?'"
+    long "When your phone isn't connected, it actively broadcasts Probe Requests asking nearby routers to reply so it can reconnect quickly as soon as you walk into range."
     endian little
 
     group "Information Elements" {
@@ -34,6 +37,9 @@ protocol WiFiProbeResp {
     id 5021
     when wifi_fc == 0x0050
     layer "PROBE_RESP"
+    category "WiFi/Management"
+    short "Router's direct reply to a device's Probe Request"
+    long "Whenever an access point hears a Probe Request matching its network (or a wildcard scan), it sends a Probe Response carrying the same SSID, channel, and security info as a Beacon."
     endian little
 
     field timestamp       u64 label "Timestamp (TSFT)" format hex

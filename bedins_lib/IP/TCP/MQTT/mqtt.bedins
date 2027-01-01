@@ -1,0 +1,16 @@
+# MQTT (IoT Publish/Subscribe, TCP 1883)
+
+protocol MQTT {
+    id 7100
+    when port == 1883
+    layer "MQTT"
+    category "IP/TCP/MQTT"
+    endian big
+    short "Tiny messaging protocol powering smart-home and IoT sensors"
+    long "Battery-powered sensors (temperature gauges, smart plugs, doorbells) can't afford heavy HTTP headers. MQTT uses a tiny 2-byte fixed header so sensors can publish updates and sleep immediately."
+
+    field header  u8   label "Fixed Header" hint "High 4 bits = packet type (1=CONNECT, 3=PUBLISH)" format hex
+    field rem_len u8   label "Remaining Length" hint "Bytes following the fixed header"
+    field payload rest label "MQTT Body" hint "Topic name and message payload"
+    summary "MQTT hdr={header}"
+}

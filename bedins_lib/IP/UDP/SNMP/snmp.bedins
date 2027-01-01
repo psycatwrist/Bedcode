@@ -1,0 +1,15 @@
+# SNMP (UDP 161 / 162)
+
+protocol SNMP {
+    id 7090
+    when port == 161
+    when port == 162
+    layer "SNMP"
+    category "IP/UDP/SNMP"
+    endian big
+    short "Monitors health, counters, and alerts from network hardware"
+    long "SNMP lets dashboards ask printers, switches, and routers simple questions like 'how hot is your CPU?' or 'how many bytes passed port 3?' — and lets devices fire instant Trap alerts if something breaks."
+
+    field asn1_ber rest label "SNMP ASN.1 BER Payload" hint "Encoded community string, PDU type, and OID values"
+    summary "SNMP Management Frame"
+}

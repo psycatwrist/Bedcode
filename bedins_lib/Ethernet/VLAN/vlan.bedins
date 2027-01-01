@@ -1,0 +1,19 @@
+# IEEE 802.1Q VLAN Tag
+
+protocol VLAN8021Q {
+    id 1040
+    when ethertype == 0x8100
+    layer "VLAN"
+    category "Ethernet/VLAN"
+    endian big
+    short "Virtual LAN tag separating multiple logical networks on one cable"
+    long "Imagine running separate office networks (Staff, Guests, Cameras) over the very same physical Ethernet switch cable. VLAN tags stamp each frame with a 12-bit ID number so switches keep traffic cleanly separated without buying extra cables."
+
+    field tci       u16 label "VLAN TCI" hint "Priority (3 bits) + DEI (1 bit) + VLAN ID (12 bits)" format hex
+    field vlan_id   bits(tci, 0, 12) label "VLAN ID"
+    field pcp       bits(tci, 13, 3) label "Priority (PCP)"
+    field ethertype u16 label "Inner EtherType" hint "Next protocol inside the VLAN tag" format hex
+
+    next ethertype = ethertype
+    summary "VLAN ID={vlan_id} inner={ethertype}"
+}

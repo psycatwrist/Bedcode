@@ -144,6 +144,9 @@ typedef struct bi_protocol {
     uint32_t id;                  /* Numeric bedcode-id (0 if unset) */
     char name[BI_IDENT_LEN];
     char layer[BI_IDENT_LEN];
+    char category[96];            /* Optional hierarchy override (e.g. "WiFi/Control") */
+    char short_desc[160];         /* One-line layman summary */
+    char long_desc[480];          /* Detailed layman explanation of why this frame exists */
     int big_endian;               /* 1 = big (default), 0 = little */
     char summary_tmpl[BI_TMPL_LEN];
     bi_cond_t *whens;
@@ -238,7 +241,7 @@ typedef enum bi_tok_kind {
 
 typedef struct bi_token {
     bi_tok_kind_t kind;
-    char text[192];
+    char text[512];
     uint64_t num;
     int line;
 } bi_token_t;

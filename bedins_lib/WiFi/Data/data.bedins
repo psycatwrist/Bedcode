@@ -1,0 +1,42 @@
+# IEEE 802.11 Action & Data Frames
+
+protocol WiFiAction {
+    id 5050
+    when wifi_fc == 0x00d0
+    layer "WIFI_ACTION"
+    category "WiFi/Management"
+    endian little
+    short "Advanced Wi-Fi coordination (roaming, power save, BlockAck setup)"
+    long "Action frames handle special Wi-Fi conversations that don't fit basic connect/disconnect messages — like negotiating fast BlockAck bursts, switching channels cleanly, or helping your phone roam smoothly between mesh routers."
+
+    field category u8   label "Action Category" hint "0=Spectrum, 3=BlockAck, 5=Radio Meas, 10=WNM"
+    field action   u8   label "Action Code" hint "Specific sub-command within the category"
+    field body     rest label "Action Body" hint "Category-specific parameters"
+    summary "802.11 Action cat={category} act={action}"
+}
+
+protocol WiFiNullData {
+    id 5060
+    when wifi_fc == 0x0048
+    layer "WIFI_NULL"
+    category "WiFi/Data"
+    endian little
+    short "Empty data frame used to signal sleep/wake power state"
+    long "Phones save battery by briefly shutting off their Wi-Fi radio. A Null Data frame carries zero payload bytes — it simply acts as a quick tap on the router's shoulder saying 'I'm going to sleep now, hold my messages' or 'I'm awake!'"
+
+    summary "802.11 Null Data (Power Management)"
+}
+
+protocol WiFiQoSData {
+    id 5070
+    when wifi_fc == 0x0088
+    layer "WIFI_QOS_DATA"
+    category "WiFi/Data"
+    endian little
+    short "Carries prioritized user Wi-Fi traffic (video calls, web, WPA handshakes)"
+    long "QoS Data frames are the workhorses of modern Wi-Fi — they carry almost all actual internet traffic plus EAPOL authentication handshakes, stamped with a priority tag so voice calls jump ahead of background downloads."
+
+    field qos_ctrl u16  label "QoS Control" hint "Traffic priority / TID (bits 0..3)" format hex
+    field payload  rest label "Encrypted or LLC Payload" hint "Usually WPA-encrypted bytes or LLC/SNAP header"
+    summary "802.11 QoS Data"
+}

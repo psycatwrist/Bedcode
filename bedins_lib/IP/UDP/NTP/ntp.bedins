@@ -4,6 +4,9 @@ protocol NTP {
     id 7070
     when port == 123
     layer "NTP"
+    category "IP/UDP/NTP"
+    short "Keeps computer clocks synchronized to the exact millisecond"
+    long "Encryption certificates, authentication tokens, and log timestamps all break if device clocks drift apart. NTP lets computers check authoritative time servers over UDP 123."
     endian big
 
     field li_vn_mode u8  label "Flags (LI/VN/Mode)" format hex

@@ -4,6 +4,9 @@ protocol DNS {
     id 7000
     when port == 53
     layer "DNS"
+    category "IP/UDP/DNS"
+    short "Phonebook turning human names (example.com) into IP addresses"
+    long "Humans remember domain names, while routers need numeric IPs. Whenever you open a website, your device sends a tiny DNS query asking 'What IP belongs to this name?'"
     endian big
 
     field txid    u16 label "Transaction ID" format hex
