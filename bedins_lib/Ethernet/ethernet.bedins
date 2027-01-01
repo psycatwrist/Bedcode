@@ -5,18 +5,19 @@ protocol Ethernet {
     when link == "EN10MB"
     layer "ETH"
     category "Ethernet/Frame"
+    endian big
     short "Standard wired LAN envelope wrapping almost all local network traffic"
     long "Every message crossing an Ethernet cable needs a sender MAC address, a destination MAC address, and a label saying what protocol is inside. Ethernet II is that outer shipping envelope."
-    endian big
 
-    field dst_mac   mac label "Destination MAC" hint "Target MAC address (ff:ff:ff:ff:ff:ff for broadcast)"
-    field src_mac   mac label "Source MAC" hint "Sender interface MAC address"
-    field ethertype u16 label "EtherType" hint "Next L3 protocol (0x0800 IPv4, 0x0806 ARP, 0x86dd IPv6, 0x888e EAPOL)" format hex enum {
-        0x0800: "IPv4",
-        0x0806: "ARP",
-        0x8100: "802.1Q VLAN",
-        0x86dd: "IPv6",
-        0x888e: "EAPOL"
+    field dst_mac   mac label "Destination MAC" default "ff:ff:ff:ff:ff:ff" hint "Target MAC address (ff:ff:ff:ff:ff:ff for broadcast)"
+    field src_mac   mac label "Source MAC" default "02:00:00:00:00:01" hint "Sender interface MAC address"
+    field ethertype u16 label "EtherType" default "0x0800" hint "Next protocol inside the Ethernet frame" format hex enum {
+        0x0800: "IPv4"        "Classic 32-bit internet packets",
+        0x0806: "ARP"         "IP-to-MAC lookup request/reply",
+        0x8100: "802.1Q VLAN" "Tagged virtual LAN frame",
+        0x86dd: "IPv6"        "Modern 128-bit internet packets",
+        0x888e: "EAPOL"       "802.1X / WPA authentication handshake",
+        0x88cc: "LLDP"        "Switch neighbor discovery"
     }
 
     if ethertype == 0x8100 {

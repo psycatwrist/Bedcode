@@ -61,6 +61,7 @@ typedef enum bi_fmt {
 typedef struct bi_map_entry {
     uint64_t key;
     char label[BI_LABEL_LEN];
+    char desc[192];       /* Optional layman explanation shown in UI */
 } bi_map_entry_t;
 
 typedef struct bi_cond {
@@ -107,10 +108,14 @@ typedef struct bi_block {
 struct bi_stmt {
     bi_stmt_kind_t kind;
 
-    /* For FIELD */
+    /* For FIELD / TLV */
     char name[BI_IDENT_LEN];
     char label[BI_LABEL_LEN];
     char hint[128];
+    char default_val[160];
+    char section[48];
+    int is_tlv;
+    uint8_t tlv_tag;
     bi_field_kind_t ftype;
     bi_fmt_t fmt;
     int has_len_expr;
@@ -152,6 +157,8 @@ typedef struct bi_protocol {
     bi_cond_t *whens;
     size_t when_count;
     bi_block_t body;
+    int has_builder;              /* 1 if explicit `builder { ... }` block was declared */
+    bi_block_t build_body;
 } bi_protocol_t;
 
 typedef struct bi_fetch {

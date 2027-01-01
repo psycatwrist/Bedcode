@@ -5,18 +5,63 @@ protocol WiFiBeacon {
     when wifi_fc == 0x0080
     layer "BEACON"
     category "WiFi/Beacon"
+    endian little
     short "Periodic broadcast advertising a Wi-Fi network's name, channel, and security"
     long "Access points shout a Beacon roughly 10 times every second so your phone can list nearby Wi-Fi networks, see whether they require a password (WPA2/WPA3), and know which channel to join."
-    endian little
 
+    # -------- Interactive Zero-Hex Packet Builder --------
+    builder {
+        field rt_version u8  label "Radiotap Version" section "1. Radiotap Header" default "0" hint "Always 0 in the Radiotap specification"
+        field rt_pad     u8  label "Radiotap Padding" section "1. Radiotap Header" default "0" hint "Reserved alignment byte (always 0)"
+        field rt_len     u16 label "Radiotap Length"  section "1. Radiotap Header" default "8" hint "Length of the minimal Radiotap header in bytes"
+        field rt_present u32 label "Radiotap Present" section "1. Radiotap Header" default "0x00000000" format hex hint "Bitmask of extra radio fields (0 = minimal header)"
+
+        field fc         u16 label "Frame Control"    section "2. 802.11 Header" default "0x0080" format hex hint "0x0080 identifies this frame as a Management Beacon" enum {
+            0x0080: "Beacon" "Standard AP advertisement broadcast"
+        }
+        field duration   u16 label "Duration (us)"    section "2. 802.11 Header" default "0" hint "Airtime reservation microseconds (0 for beacons)"
+        field addr1      mac label "Destination MAC"  section "2. 802.11 Header" default "ff:ff:ff:ff:ff:ff" hint "Broadcast address so every nearby device hears it"
+        field addr2      mac label "Transmitter MAC"  section "2. 802.11 Header" default "02:de:ad:be:ef:01" hint "Radio MAC sending the beacon (usually same as BSSID)"
+        field addr3      mac label "BSSID (AP MAC)"   section "2. 802.11 Header" default "02:de:ad:be:ef:01" hint "Unique identifier of this Wi-Fi access point"
+        field seq_ctrl   u16 label "Sequence Control" section "2. 802.11 Header" default "0" hint "Frame counter (increment or leave 0)"
+
+        field timestamp       u64 label "Timestamp (TSFT)"     section "3. Beacon Parameters" default "0" format hex hint "AP clock in microseconds for client sync (0 allowed)"
+        field beacon_interval u16 label "Beacon Interval (TU)" section "3. Beacon Parameters" default "100" hint "Time between beacons (100 TU ≈ 102.4 ms, ~10/sec)"
+        field capabilities    u16 label "Capabilities"         section "3. Beacon Parameters" default "0x0411" format hex hint "Toggle every Wi-Fi capability bit with the checkboxes below" flags {
+            0x0001: "ESS"                "Infrastructure AP network (standard home/office router)",
+            0x0002: "IBSS"               "Ad-hoc peer-to-peer Wi-Fi without any router",
+            0x0004: "CF-Pollable"        "Legacy contention-free polling support",
+            0x0008: "CF-Poll Req"        "Legacy polling request flag",
+            0x0010: "Privacy"            "Requires password / encryption (WEP, WPA2, or WPA3)",
+            0x0020: "Short Preamble"     "Allows shorter sync headers on older 802.11b speeds",
+            0x0040: "PBCC"               "Legacy packet binary convolutional coding",
+            0x0080: "Channel Agility"    "Legacy channel hopping indicator",
+            0x0100: "Spectrum Mgmt"      "Supports radar/DFS power control (common on 5 GHz)",
+            0x0200: "QoS"                "Advertises WMM quality-of-service priority queues",
+            0x0400: "Short Slot Time"    "Faster 9 us slot timing used by modern Wi-Fi",
+            0x0800: "APSD"               "Automatic Power Save Delivery for battery savings",
+            0x1000: "Radio Measurement"  "Supports neighbor/signal reports for roaming (802.11k)",
+            0x2000: "DSSS-OFDM"          "Legacy hybrid modulation flag",
+            0x4000: "Delayed BlockAck"   "Supports delayed burst acknowledgments",
+            0x8000: "Immediate BlockAck" "Supports immediate burst acknowledgments"
+        }
+
+        tlv 0  ssid    ascii label "SSID (Network Name)"    section "4. Information Elements (TLV)" default "NetHat_Lab" hint "Human-readable Wi-Fi name shown in your phone's list (leave empty for hidden)"
+        tlv 1  rates   bytes label "Supported Rates"         section "4. Information Elements (TLV)" default "82848b96"   hint "Basic speeds hex: 82848b96 (1-11 Mbps b), 82848b960c121824 (b/g), 8c129824b048606c (a/g)"
+        tlv 3  channel u8    label "Wi-Fi Channel"           section "4. Information Elements (TLV)" default "6"          hint "Channel number advertised inside the beacon (1–14 for 2.4 GHz)"
+        tlv 7  country ascii label "Country Code (optional)" section "4. Information Elements (TLV)" hint "2-letter region code like US, IN, DE (leave blank to omit)"
+        tlv 48 rsn     bytes label "Security IE / RSN"       section "4. Information Elements (TLV)" hint "Leave blank for Open, or paste 0100000fac040100000fac040100000fac020c00 for WPA2-PSK (CCMP/AES)"
+    }
+
+    # -------- Decoder Rules --------
     field timestamp       u64 label "Timestamp (TSFT)" format hex
     field beacon_interval u16 label "Beacon Interval (TU)"
     field capabilities    u16 label "Capabilities" format hex flags {
-        0x0001: "ESS",
-        0x0002: "IBSS",
-        0x0010: "Privacy (Encrypted)",
-        0x0020: "Short Preamble",
-        0x0400: "Short Slot Time"
+        0x0001: "ESS" "Standard AP Wi-Fi network",
+        0x0002: "IBSS" "Ad-hoc device-to-device Wi-Fi",
+        0x0010: "Privacy (Encrypted)" "Password/encryption required",
+        0x0020: "Short Preamble" "Faster legacy 2.4 GHz preamble",
+        0x0400: "Short Slot Time" "Modern fast slot timing"
     }
 
     group "Information Elements" {

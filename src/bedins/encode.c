@@ -6,8 +6,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* ---------------- Small dynamic byte buffer ---------------- */
-
 typedef struct bbuf {
     uint8_t *data;
     size_t len;
@@ -49,8 +47,6 @@ static void bb_push_zeros(bbuf_t *bb, size_t n) {
     memset(bb->data + bb->len, 0, n);
     bb->len += n;
 }
-
-/* ---------------- Field type & value helpers ---------------- */
 
 static const char *ftype_name(bi_field_kind_t t) {
     switch (t) {
@@ -137,7 +133,6 @@ static int parse_mac(const char *s, uint8_t out[6]) {
 static int parse_u64_with_enum(const bi_stmt_t *st, const char *s, uint64_t *out) {
     *out = 0;
     if (s == NULL || s[0] == '\0') return 0;
-    /* Match enum label text directly (case-insensitive) if present. */
     for (size_t i = 0; i < st->enum_count; i++) {
         if (strcasecmp(st->enums[i].label, s) == 0) {
             *out = st->enums[i].key;
@@ -165,8 +160,6 @@ static void write_int(bbuf_t *bb, uint64_t v, size_t width, int big_endian) {
     bb_push(bb, tmp, width);
 }
 
-/* ---------------- Schema Lookup & JSON Serialization ---------------- */
-
 int bi_find_proto_by_id(const bedins_engine_t *eng,
                         uint32_t bedcode_id,
                         size_t *out_file_idx,
@@ -185,6 +178,10 @@ int bi_find_proto_by_id(const bedins_engine_t *eng,
     return 0;
 }
 
+static const bi_block_t *active_build_block(const bi_protocol_t *pr) {
+    return pr->has_builder ? &pr->build_body : &pr->body;
+}
+
 static size_t count_block_fields(const bi_block_t *blk) {
     size_t total = 0;
     for (size_t i = 0; i < blk->count; i++) {
@@ -196,54 +193,6 @@ static size_t count_block_fields(const bi_block_t *blk) {
         }
     }
     return total;
-}
-
-static void emit_schema_fields(const bi_block_t *blk, int big_endian, bi_jbuf_t *jb, int *first) {
-    for (size_t i = 0; i < blk->count; i++) {
-        const bi_stmt_t *st = &blk->items[i];
-        if (st->kind == BI_STMT_GROUP) {
-            emit_schema_fields(&st->group_body, big_endian, jb, first);
-            continue;
-        }
-        if (st->kind != BI_STMT_FIELD) continue;
-        if (st->ftype == BI_FT_BITS || st->ftype == BI_FT_EXPR) continue;
-
-        if (!(*first)) bi_jb_ch(jb, ',');
-        *first = 0;
-
-        bi_jb_str(jb, "{\"name\":");
-        bi_jb_json_str(jb, st->name);
-        bi_jb_str(jb, ",\"label\":");
-        bi_jb_json_str(jb, st->label);
-        bi_jb_str(jb, ",\"type\":");
-        bi_jb_json_str(jb, ftype_name(st->ftype));
-        bi_jb_str(jb, ",\"fmt\":");
-        bi_jb_json_str(jb, fmt_name(st->fmt));
-        bi_jb_str(jb, ",\"endian\":");
-        bi_jb_json_str(jb, big_endian ? "big" : "little");
-        bi_jb_str(jb, ",\"hint\":");
-        bi_jb_json_str(jb, st->hint);
-        bi_jb_fmt(jb, ",\"fixed_len\":%llu",
-                  (st->has_len_expr && st->len_expr.has_literal)
-                      ? (unsigned long long)st->len_expr.literal
-                      : 0ULL);
-
-        bi_jb_str(jb, ",\"enums\":[");
-        for (size_t j = 0; j < st->enum_count; j++) {
-            if (j > 0) bi_jb_ch(jb, ',');
-            bi_jb_fmt(jb, "{\"key\":%llu,\"label\":", (unsigned long long)st->enums[j].key);
-            bi_jb_json_str(jb, st->enums[j].label);
-            bi_jb_ch(jb, '}');
-        }
-        bi_jb_str(jb, "],\"flags\":[");
-        for (size_t j = 0; j < st->flag_count; j++) {
-            if (j > 0) bi_jb_ch(jb, ',');
-            bi_jb_fmt(jb, "{\"key\":%llu,\"label\":", (unsigned long long)st->flags[j].key);
-            bi_jb_json_str(jb, st->flags[j].label);
-            bi_jb_ch(jb, '}');
-        }
-        bi_jb_str(jb, "]}");
-    }
 }
 
 static void derive_category(const bi_protocol_t *pr, const char *path, char *out, size_t out_sz) {
@@ -265,6 +214,70 @@ static void derive_category(const bi_protocol_t *pr, const char *path, char *out
         }
     }
     snprintf(out, out_sz, "Other");
+}
+
+static void emit_schema_fields(const bi_block_t *blk,
+                               int big_endian,
+                               const char *cur_section,
+                               bi_jbuf_t *jb,
+                               int *first) {
+    for (size_t i = 0; i < blk->count; i++) {
+        const bi_stmt_t *st = &blk->items[i];
+        if (st->kind == BI_STMT_GROUP) {
+            emit_schema_fields(&st->group_body, big_endian, st->group_name, jb, first);
+            continue;
+        }
+        if (st->kind != BI_STMT_FIELD) continue;
+        if (st->ftype == BI_FT_BITS || st->ftype == BI_FT_EXPR) continue;
+
+        if (!(*first)) bi_jb_ch(jb, ',');
+        *first = 0;
+
+        const char *sec = (st->section[0] != '\0') ? st->section : (cur_section ? cur_section : "");
+
+        bi_jb_str(jb, "{\"name\":");
+        bi_jb_json_str(jb, st->name);
+        bi_jb_str(jb, ",\"label\":");
+        bi_jb_json_str(jb, st->label);
+        bi_jb_str(jb, ",\"section\":");
+        bi_jb_json_str(jb, sec);
+        bi_jb_str(jb, ",\"type\":");
+        bi_jb_json_str(jb, ftype_name(st->ftype));
+        bi_jb_str(jb, ",\"fmt\":");
+        bi_jb_json_str(jb, fmt_name(st->fmt));
+        bi_jb_str(jb, ",\"endian\":");
+        bi_jb_json_str(jb, big_endian ? "big" : "little");
+        bi_jb_str(jb, ",\"hint\":");
+        bi_jb_json_str(jb, st->hint);
+        bi_jb_str(jb, ",\"default\":");
+        bi_jb_json_str(jb, st->default_val);
+        bi_jb_fmt(jb, ",\"is_tlv\":%s,\"tlv_tag\":%u,\"fixed_len\":%llu",
+                  st->is_tlv ? "true" : "false",
+                  (unsigned)st->tlv_tag,
+                  (st->has_len_expr && st->len_expr.has_literal)
+                      ? (unsigned long long)st->len_expr.literal
+                      : 0ULL);
+
+        bi_jb_str(jb, ",\"enums\":[");
+        for (size_t j = 0; j < st->enum_count; j++) {
+            if (j > 0) bi_jb_ch(jb, ',');
+            bi_jb_fmt(jb, "{\"key\":%llu,\"label\":", (unsigned long long)st->enums[j].key);
+            bi_jb_json_str(jb, st->enums[j].label);
+            bi_jb_str(jb, ",\"desc\":");
+            bi_jb_json_str(jb, st->enums[j].desc);
+            bi_jb_ch(jb, '}');
+        }
+        bi_jb_str(jb, "],\"flags\":[");
+        for (size_t j = 0; j < st->flag_count; j++) {
+            if (j > 0) bi_jb_ch(jb, ',');
+            bi_jb_fmt(jb, "{\"key\":%llu,\"label\":", (unsigned long long)st->flags[j].key);
+            bi_jb_json_str(jb, st->flags[j].label);
+            bi_jb_str(jb, ",\"desc\":");
+            bi_jb_json_str(jb, st->flags[j].desc);
+            bi_jb_ch(jb, '}');
+        }
+        bi_jb_str(jb, "]}");
+    }
 }
 
 int bedins_list_schemas_json(const bedins_engine_t *engine,
@@ -302,9 +315,10 @@ int bedins_list_schemas_json(const bedins_engine_t *engine,
             bi_jb_json_str(&jb, pr->long_desc);
             bi_jb_str(&jb, ",\"endian\":");
             bi_jb_json_str(&jb, pr->big_endian ? "big" : "little");
+            bi_jb_fmt(&jb, ",\"has_builder\":%s", pr->has_builder ? "true" : "false");
             bi_jb_str(&jb, ",\"file\":");
             bi_jb_json_str(&jb, f->path);
-            bi_jb_fmt(&jb, ",\"field_count\":%zu}", count_block_fields(&pr->body));
+            bi_jb_fmt(&jb, ",\"field_count\":%zu}", count_block_fields(active_build_block(pr)));
         }
     }
     bi_jb_str(&jb, "]}");
@@ -338,7 +352,6 @@ int bedins_schema_json(const bedins_engine_t *engine,
 
     const bi_file_t *f = &engine->files[fidx];
     const bi_protocol_t *pr = &f->protos[pidx];
-
     char cat[96];
     derive_category(pr, f->path, cat, sizeof(cat));
 
@@ -356,13 +369,14 @@ int bedins_schema_json(const bedins_engine_t *engine,
     bi_jb_json_str(&jb, pr->long_desc);
     bi_jb_str(&jb, ",\"endian\":");
     bi_jb_json_str(&jb, pr->big_endian ? "big" : "little");
+    bi_jb_fmt(&jb, ",\"has_builder\":%s", pr->has_builder ? "true" : "false");
     bi_jb_str(&jb, ",\"file\":");
     bi_jb_json_str(&jb, f->path);
     bi_jb_str(&jb, ",\"summary\":");
     bi_jb_json_str(&jb, pr->summary_tmpl);
     bi_jb_str(&jb, ",\"fields\":[");
     int first = 1;
-    emit_schema_fields(&pr->body, pr->big_endian, &jb, &first);
+    emit_schema_fields(active_build_block(pr), pr->big_endian, "", &jb, &first);
     bi_jb_str(&jb, "]}");
 
     if (jb.oom) {
@@ -373,7 +387,134 @@ int bedins_schema_json(const bedins_engine_t *engine,
     return 0;
 }
 
-/* ---------------- Packet Synthesizer (Encode) ---------------- */
+static int encode_value(const bi_stmt_t *st,
+                        int big_endian,
+                        const char *val,
+                        bbuf_t *out,
+                        char *errbuf,
+                        size_t errbuf_size) {
+    switch (st->ftype) {
+        case BI_FT_U8:
+        case BI_FT_U16:
+        case BI_FT_U32:
+        case BI_FT_U64: {
+            uint64_t v = 0;
+            if (parse_u64_with_enum(st, val, &v) != 0) {
+                if (errbuf && errbuf_size > 0) {
+                    snprintf(errbuf, errbuf_size, "invalid integer for '%s': '%s'", st->name, val);
+                }
+                return -1;
+            }
+            size_t w = (st->ftype == BI_FT_U8) ? 1 :
+                       (st->ftype == BI_FT_U16) ? 2 :
+                       (st->ftype == BI_FT_U32) ? 4 : 8;
+            write_int(out, v, w, big_endian);
+            return 0;
+        }
+        case BI_FT_I8:
+        case BI_FT_I16:
+        case BI_FT_I32: {
+            int64_t sv = 0;
+            if (val != NULL && val[0] != '\0') {
+                char *end = NULL;
+                sv = (int64_t)strtoll(val, &end, 0);
+                if (end == val) {
+                    if (errbuf && errbuf_size > 0) {
+                        snprintf(errbuf, errbuf_size, "invalid signed int for '%s': '%s'", st->name, val);
+                    }
+                    return -1;
+                }
+            }
+            size_t w = (st->ftype == BI_FT_I8) ? 1 : (st->ftype == BI_FT_I16) ? 2 : 4;
+            write_int(out, (uint64_t)sv, w, big_endian);
+            return 0;
+        }
+        case BI_FT_MAC: {
+            uint8_t mac[6];
+            if (parse_mac(val, mac) != 0) {
+                if (errbuf && errbuf_size > 0) {
+                    snprintf(errbuf, errbuf_size, "invalid MAC for '%s': '%s'", st->name, val ? val : "");
+                }
+                return -1;
+            }
+            bb_push(out, mac, 6);
+            return 0;
+        }
+        case BI_FT_IPV4: {
+            uint8_t addr[4] = {0, 0, 0, 0};
+            if (val != NULL && val[0] != '\0' && inet_pton(AF_INET, val, addr) != 1) {
+                if (errbuf && errbuf_size > 0) {
+                    snprintf(errbuf, errbuf_size, "invalid IPv4 for '%s': '%s'", st->name, val);
+                }
+                return -1;
+            }
+            bb_push(out, addr, 4);
+            return 0;
+        }
+        case BI_FT_IPV6: {
+            uint8_t addr[16];
+            memset(addr, 0, sizeof(addr));
+            if (val != NULL && val[0] != '\0' && inet_pton(AF_INET6, val, addr) != 1) {
+                if (errbuf && errbuf_size > 0) {
+                    snprintf(errbuf, errbuf_size, "invalid IPv6 for '%s': '%s'", st->name, val);
+                }
+                return -1;
+            }
+            bb_push(out, addr, 16);
+            return 0;
+        }
+        case BI_FT_ASCII: {
+            size_t fixed = (st->has_len_expr && st->len_expr.has_literal)
+                               ? (size_t)st->len_expr.literal : 0;
+            size_t slen = (val != NULL) ? strlen(val) : 0;
+            if (fixed > 0) {
+                size_t copy = (slen < fixed) ? slen : fixed;
+                bb_push(out, (const uint8_t *)val, copy);
+                if (fixed > copy) bb_push_zeros(out, fixed - copy);
+            } else if (slen > 0) {
+                bb_push(out, (const uint8_t *)val, slen);
+            }
+            return 0;
+        }
+        case BI_FT_BYTES: {
+            size_t fixed = (st->has_len_expr && st->len_expr.has_literal)
+                               ? (size_t)st->len_expr.literal : 0;
+            bbuf_t tmp;
+            bb_init(&tmp);
+            if (val != NULL && val[0] != '\0' && parse_hex_bytes(val, &tmp) != 0) {
+                free(tmp.data);
+                if (errbuf && errbuf_size > 0) {
+                    snprintf(errbuf, errbuf_size, "invalid hex bytes for '%s': '%s'", st->name, val);
+                }
+                return -1;
+            }
+            if (fixed > 0) {
+                size_t copy = (tmp.len < fixed) ? tmp.len : fixed;
+                bb_push(out, tmp.data, copy);
+                if (fixed > copy) bb_push_zeros(out, fixed - copy);
+            } else if (tmp.len > 0) {
+                bb_push(out, tmp.data, tmp.len);
+            }
+            free(tmp.data);
+            return 0;
+        }
+        case BI_FT_REST: {
+            if (val != NULL && val[0] != '\0') {
+                if (st->fmt == BI_FMT_ASCII) {
+                    bb_push(out, (const uint8_t *)val, strlen(val));
+                } else if (parse_hex_bytes(val, out) != 0) {
+                    if (errbuf && errbuf_size > 0) {
+                        snprintf(errbuf, errbuf_size, "invalid hex payload for '%s'", st->name);
+                    }
+                    return -1;
+                }
+            }
+            return 0;
+        }
+        default:
+            return 0;
+    }
+}
 
 static int encode_block(const bi_block_t *blk,
                         int big_endian,
@@ -386,9 +527,7 @@ static int encode_block(const bi_block_t *blk,
         const bi_stmt_t *st = &blk->items[i];
 
         if (st->kind == BI_STMT_SKIP) {
-            if (st->move_expr.has_literal) {
-                bb_push_zeros(out, (size_t)st->move_expr.literal);
-            }
+            if (st->move_expr.has_literal) bb_push_zeros(out, (size_t)st->move_expr.literal);
             continue;
         }
         if (st->kind == BI_STMT_GROUP) {
@@ -401,127 +540,30 @@ static int encode_block(const bi_block_t *blk,
         if (st->ftype == BI_FT_BITS || st->ftype == BI_FT_EXPR) continue;
 
         const char *val = kv_find(kvs, kv_count, st->name);
+        if ((val == NULL || val[0] == '\0') && st->default_val[0] != '\0') {
+            val = st->default_val;
+        }
 
-        switch (st->ftype) {
-            case BI_FT_U8:
-            case BI_FT_U16:
-            case BI_FT_U32:
-            case BI_FT_U64: {
-                uint64_t v = 0;
-                if (parse_u64_with_enum(st, val, &v) != 0) {
-                    if (errbuf && errbuf_size > 0) {
-                        snprintf(errbuf, errbuf_size, "invalid integer for '%s': '%s'", st->name, val);
-                    }
-                    return -1;
-                }
-                size_t w = (st->ftype == BI_FT_U8) ? 1 :
-                           (st->ftype == BI_FT_U16) ? 2 :
-                           (st->ftype == BI_FT_U32) ? 4 : 8;
-                write_int(out, v, w, big_endian);
-                break;
-            }
-            case BI_FT_I8:
-            case BI_FT_I16:
-            case BI_FT_I32: {
-                int64_t sv = 0;
-                if (val != NULL && val[0] != '\0') {
-                    char *end = NULL;
-                    sv = (int64_t)strtoll(val, &end, 0);
-                    if (end == val) {
-                        if (errbuf && errbuf_size > 0) {
-                            snprintf(errbuf, errbuf_size, "invalid signed int for '%s': '%s'", st->name, val);
-                        }
-                        return -1;
-                    }
-                }
-                size_t w = (st->ftype == BI_FT_I8) ? 1 : (st->ftype == BI_FT_I16) ? 2 : 4;
-                write_int(out, (uint64_t)sv, w, big_endian);
-                break;
-            }
-            case BI_FT_MAC: {
-                uint8_t mac[6];
-                if (parse_mac(val, mac) != 0) {
-                    if (errbuf && errbuf_size > 0) {
-                        snprintf(errbuf, errbuf_size, "invalid MAC for '%s': '%s'", st->name, val ? val : "");
-                    }
-                    return -1;
-                }
-                bb_push(out, mac, 6);
-                break;
-            }
-            case BI_FT_IPV4: {
-                uint8_t addr[4] = {0, 0, 0, 0};
-                if (val != NULL && val[0] != '\0' && inet_pton(AF_INET, val, addr) != 1) {
-                    if (errbuf && errbuf_size > 0) {
-                        snprintf(errbuf, errbuf_size, "invalid IPv4 for '%s': '%s'", st->name, val);
-                    }
-                    return -1;
-                }
-                bb_push(out, addr, 4);
-                break;
-            }
-            case BI_FT_IPV6: {
-                uint8_t addr[16];
-                memset(addr, 0, sizeof(addr));
-                if (val != NULL && val[0] != '\0' && inet_pton(AF_INET6, val, addr) != 1) {
-                    if (errbuf && errbuf_size > 0) {
-                        snprintf(errbuf, errbuf_size, "invalid IPv6 for '%s': '%s'", st->name, val);
-                    }
-                    return -1;
-                }
-                bb_push(out, addr, 16);
-                break;
-            }
-            case BI_FT_ASCII: {
-                size_t fixed = (st->has_len_expr && st->len_expr.has_literal)
-                                   ? (size_t)st->len_expr.literal : 0;
-                size_t slen = (val != NULL) ? strlen(val) : 0;
-                if (fixed > 0) {
-                    size_t copy = (slen < fixed) ? slen : fixed;
-                    bb_push(out, (const uint8_t *)val, copy);
-                    if (fixed > copy) bb_push_zeros(out, fixed - copy);
-                } else if (slen > 0) {
-                    bb_push(out, (const uint8_t *)val, slen);
-                }
-                break;
-            }
-            case BI_FT_BYTES: {
-                size_t fixed = (st->has_len_expr && st->len_expr.has_literal)
-                                   ? (size_t)st->len_expr.literal : 0;
-                bbuf_t tmp;
-                bb_init(&tmp);
-                if (val != NULL && val[0] != '\0' && parse_hex_bytes(val, &tmp) != 0) {
-                    free(tmp.data);
-                    if (errbuf && errbuf_size > 0) {
-                        snprintf(errbuf, errbuf_size, "invalid hex bytes for '%s': '%s'", st->name, val);
-                    }
-                    return -1;
-                }
-                if (fixed > 0) {
-                    size_t copy = (tmp.len < fixed) ? tmp.len : fixed;
-                    bb_push(out, tmp.data, copy);
-                    if (fixed > copy) bb_push_zeros(out, fixed - copy);
-                } else if (tmp.len > 0) {
-                    bb_push(out, tmp.data, tmp.len);
-                }
+        if (st->is_tlv) {
+            /* Omit empty optional TLVs; emit [tag, len, value...] when populated. */
+            if (val == NULL || val[0] == '\0') continue;
+            bbuf_t tmp;
+            bb_init(&tmp);
+            if (encode_value(st, big_endian, val, &tmp, errbuf, errbuf_size) != 0) {
                 free(tmp.data);
-                break;
+                return -1;
             }
-            case BI_FT_REST: {
-                if (val != NULL && val[0] != '\0') {
-                    if (st->fmt == BI_FMT_ASCII) {
-                        bb_push(out, (const uint8_t *)val, strlen(val));
-                    } else if (parse_hex_bytes(val, out) != 0) {
-                        if (errbuf && errbuf_size > 0) {
-                            snprintf(errbuf, errbuf_size, "invalid hex payload for '%s'", st->name);
-                        }
-                        return -1;
-                    }
-                }
-                break;
+            if (tmp.len > 0 && tmp.len <= 255) {
+                uint8_t hdr[2] = { st->tlv_tag, (uint8_t)tmp.len };
+                bb_push(out, hdr, 2);
+                bb_push(out, tmp.data, tmp.len);
             }
-            default:
-                break;
+            free(tmp.data);
+            continue;
+        }
+
+        if (encode_value(st, big_endian, val, out, errbuf, errbuf_size) != 0) {
+            return -1;
         }
     }
     return out->oom ? -1 : 0;
@@ -554,7 +596,6 @@ int bedins_build_packet(const bedins_engine_t *engine,
     bbuf_t out;
     bb_init(&out);
 
-    /* Optional raw prefix (e.g. outer Ethernet/IP header built separately). */
     const char *prefix_hex = kv_find(kvs, kv_count, "_prefix_hex");
     if (prefix_hex != NULL && prefix_hex[0] != '\0') {
         if (parse_hex_bytes(prefix_hex, &out) != 0) {
@@ -564,12 +605,11 @@ int bedins_build_packet(const bedins_engine_t *engine,
         }
     }
 
-    if (encode_block(&pr->body, pr->big_endian, kvs, kv_count, &out, errbuf, errbuf_size) != 0) {
+    if (encode_block(active_build_block(pr), pr->big_endian, kvs, kv_count, &out, errbuf, errbuf_size) != 0) {
         free(out.data);
         return -1;
     }
 
-    /* Optional raw encapsulated payload appended after this layer. */
     const char *payload_hex = kv_find(kvs, kv_count, "_payload_hex");
     if (payload_hex != NULL && payload_hex[0] != '\0') {
         if (parse_hex_bytes(payload_hex, &out) != 0) {

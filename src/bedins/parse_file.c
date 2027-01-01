@@ -13,6 +13,7 @@ void bi_free_file(bi_file_t *file) {
     for (size_t i = 0; i < file->proto_count; i++) {
         free(file->protos[i].whens);
         bi_free_block(&file->protos[i].body);
+        bi_free_block(&file->protos[i].build_body);
     }
     free(file->protos);
     file->protos = NULL;

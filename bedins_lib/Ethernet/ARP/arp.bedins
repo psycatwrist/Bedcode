@@ -5,9 +5,28 @@ protocol ARP {
     when ethertype == 0x0806
     layer "ARP"
     category "Ethernet/ARP"
+    endian big
     short "Asks 'Who has this IP address?' to learn a device's hardware MAC address"
     long "Programs know IP addresses like 192.168.1.1, but network cards only deliver frames to hardware MAC addresses. ARP bridges that gap by shouting on the local LAN so the owner replies with its MAC."
-    endian big
+
+    builder {
+        field dst_mac mac  label "Eth Destination MAC" section "1. Ethernet Header" default "ff:ff:ff:ff:ff:ff" hint "Broadcast for ARP Requests, target MAC for Replies"
+        field src_mac mac  label "Eth Source MAC"      section "1. Ethernet Header" default "02:00:00:00:00:01" hint "Sender hardware MAC address"
+        field etype   u16  label "EtherType"           section "1. Ethernet Header" default "0x0806" format hex hint "0x0806 marks the payload as ARP"
+
+        field htype u16  label "Hardware Type"  section "2. ARP Body" default "1"      hint "Hardware medium type" enum { 1: "Ethernet" "Standard wired or Wi-Fi MAC addressing" }
+        field ptype u16  label "Protocol Type"  section "2. ARP Body" default "0x0800" format hex hint "IP protocol being resolved" enum { 0x0800: "IPv4" "Classic 4-byte IP addresses" }
+        field hlen  u8   label "HW Addr Len"    section "2. ARP Body" default "6"      hint "6 bytes for MAC addresses"
+        field plen  u8   label "Proto Addr Len" section "2. ARP Body" default "4"      hint "4 bytes for IPv4 addresses"
+        field op    u16  label "Operation"      section "2. ARP Body" default "1"      hint "Choose Request (ask) or Reply (answer)" enum {
+            1: "Request" "Who has Target IP? Tell Sender IP",
+            2: "Reply"   "Announces Sender IP lives at Sender MAC"
+        }
+        field sha   mac  label "Sender MAC" section "2. ARP Body" default "02:00:00:00:00:01" hint "MAC of the device sending this ARP packet"
+        field spa   ipv4 label "Sender IP"  section "2. ARP Body" default "10.0.0.5"          hint "IPv4 address claimed by the sender"
+        field tha   mac  label "Target MAC" section "2. ARP Body" default "00:00:00:00:00:00" hint "Leave all zeros for Requests; fill owner MAC for Replies"
+        field tpa   ipv4 label "Target IP"  section "2. ARP Body" default "10.0.0.1"          hint "IPv4 address you are asking about"
+    }
 
     field htype u16  label "Hardware Type" hint "1 for Ethernet" enum { 1: "Ethernet" }
     field ptype u16  label "Protocol Type" hint "0x0800 for IPv4" format hex

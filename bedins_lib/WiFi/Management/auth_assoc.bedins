@@ -1,28 +1,27 @@
-# IEEE 802.11 Authentication, Deauthentication, Disassociation & Association
+# IEEE 802.11 Auth, Deauth, Disassoc, Assoc Request & Response
 
 protocol WiFiAuth {
     id 5030
     when wifi_fc == 0x00b0
     layer "WIFI_AUTH"
     category "WiFi/Management"
+    endian little
     short "First step of joining Wi-Fi — checks basic identity before associating"
     long "Before a device can formally join a Wi-Fi router, it exchanges tiny Authentication frames (Open System or SAE for WPA3) to start the connection handshake."
-    endian little
 
-    field auth_algo   u16 label "Authentication Algorithm" enum {
+    field auth_algo   u16 label "Auth Algorithm" enum {
         0: "Open System",
         1: "Shared Key",
+        2: "Fast BSS Transition (FT)",
         3: "SAE (WPA3)"
     }
-    field auth_seq    u16 label "Transaction Seq"
+    field auth_seq    u16 label "Auth Transaction Seq"
     field status_code u16 label "Status Code" enum {
-        0: "Successful",
-        1: "Unspecified failure",
-        13: "Algorithm not supported",
-        30: "Association rejected temporarily"
+        0: "Success",
+        1: "Unspecified Failure"
     }
 
-    summary "802.11 Auth {addr2} -> {addr1} ({auth_algo}, seq={auth_seq})"
+    summary "802.11 Auth ({auth_algo}) seq={auth_seq} status={status_code}"
 }
 
 protocol WiFiDeauth {
@@ -30,23 +29,49 @@ protocol WiFiDeauth {
     when wifi_fc == 0x00c0
     layer "WIFI_DEAUTH"
     category "WiFi/Management"
+    endian little
     short "Tells a device 'You have been disconnected from this Wi-Fi network'"
     long "Routers and clients send Deauthentication frames to cleanly drop a session (e.g. shutting down, wrong password, or moving out of range). Because legacy deauth frames are unencrypted, they're closely watched in security audits."
-    endian little
+
+    builder {
+        field rt_version  u8  label "Radiotap Version" section "1. Radiotap Header" default "0"
+        field rt_pad      u8  label "Radiotap Padding" section "1. Radiotap Header" default "0"
+        field rt_len      u16 label "Radiotap Length"  section "1. Radiotap Header" default "8"
+        field rt_present  u32 label "Radiotap Present" section "1. Radiotap Header" default "0x00000000" format hex
+
+        field fc          u16 label "Frame Control"    section "2. 802.11 Header" default "0x00c0" format hex
+        field duration    u16 label "Duration (us)"    section "2. 802.11 Header" default "314"
+        field addr1       mac label "Target Client MAC" section "2. 802.11 Header" default "ff:ff:ff:ff:ff:ff" hint "Client to disconnect (or broadcast for lab testing)"
+        field addr2       mac label "Sender / AP MAC"   section "2. 802.11 Header" default "02:de:ad:be:ef:01"
+        field addr3       mac label "BSSID (AP MAC)"    section "2. 802.11 Header" default "02:de:ad:be:ef:01"
+        field seq_ctrl    u16 label "Sequence Control"  section "2. 802.11 Header" default "0"
+
+        field reason_code u16 label "Reason Code" section "3. Deauth Body" default "7" hint "Why the session ended" enum {
+            1: "Unspecified reason" "Generic disconnect",
+            2: "Previous auth no longer valid" "Auth timed out",
+            3: "STA leaving BSS" "Device intentionally disconnected",
+            4: "Inactivity" "Client was idle too long",
+            5: "AP unable to handle all STAs" "Router reached max clients",
+            6: "Class 2 frame from non-auth STA" "Client spoke out of turn",
+            7: "Class 3 frame from non-assoc STA" "Most common lab/reset reason",
+            8: "Disassociated (leaving BSS)" "Roamed or powered off"
+        }
+    }
 
     field reason_code u16 label "Reason Code" enum {
         1: "Unspecified reason",
-        2: "Previous authentication no longer valid",
-        3: "STA leaving BSS",
+        2: "Previous auth no longer valid",
+        3: "Deauthenticated (leaving BSS)",
         4: "Inactivity",
-        6: "Class 2 frame from nonauthenticated STA",
-        7: "Class 3 frame from nonassociated STA",
-        8: "Disassociated because sending STA leaving",
-        15: "4-way handshake timeout",
-        16: "Group key handshake timeout"
+        5: "AP unable to handle all STAs",
+        6: "Class 2 frame from non-auth STA",
+        7: "Class 3 frame from non-assoc STA",
+        8: "Disassociated (leaving BSS)",
+        14: "MIC failure",
+        15: "4-Way Handshake timeout"
     }
 
-    summary "802.11 Deauth {addr2} -> {addr1} (reason={reason_code})"
+    summary "802.11 Deauth reason={reason_code}"
 }
 
 protocol WiFiDisassoc {
@@ -54,18 +79,19 @@ protocol WiFiDisassoc {
     when wifi_fc == 0x00a0
     layer "WIFI_DISASSOC"
     category "WiFi/Management"
+    endian little
     short "Drops active Wi-Fi association while leaving authentication state"
     long "Sent when a router restarts, kicks an idle client, or asks a device to roam to a stronger access point without completely tearing down low-level state."
-    endian little
 
     field reason_code u16 label "Reason Code" enum {
         1: "Unspecified reason",
-        3: "STA leaving BSS",
+        3: "Leaving BSS",
         4: "Inactivity",
-        8: "Disassociated because sending STA leaving"
+        5: "AP overloaded",
+        8: "Disassociated (leaving BSS)"
     }
 
-    summary "802.11 Disassoc {addr2} -> {addr1} (reason={reason_code})"
+    summary "802.11 Disassoc reason={reason_code}"
 }
 
 protocol WiFiAssocReq {
@@ -73,17 +99,15 @@ protocol WiFiAssocReq {
     when wifi_fc == 0x0000
     layer "WIFI_ASSOC_REQ"
     category "WiFi/Management"
+    endian little
     short "Device formally asking the router 'Please let me join your network'"
     long "Right after authentication, your phone sends an Association Request listing the speeds, channels, and Wi-Fi features it supports so the router can allocate a slot."
-    endian little
 
     field capabilities    u16 label "Capabilities" format hex
     field listen_interval u16 label "Listen Interval"
-    if avail > 0 {
-        field ies rest label "Association IEs"
-    }
+    field ies             rest label "Information Elements"
 
-    summary "802.11 Assoc Req {addr2} -> {addr1}"
+    summary "802.11 Assoc Request"
 }
 
 protocol WiFiAssocResp {
@@ -91,19 +115,13 @@ protocol WiFiAssocResp {
     when wifi_fc == 0x0010
     layer "WIFI_ASSOC_RESP"
     category "WiFi/Management"
+    endian little
     short "Router replying 'Welcome aboard!' (or error code) with an Association ID"
     long "Confirms the device successfully joined the Wi-Fi network and assigns it a numeric Association ID (AID) used for power-saving and delivery tracking."
-    endian little
 
     field capabilities u16 label "Capabilities" format hex
-    field status_code  u16 label "Status Code" enum {
-        0: "Successful",
-        1: "Unspecified failure"
-    }
-    field aid          u16 label "Association ID" format hex
-    if avail > 0 {
-        field ies rest label "Response IEs"
-    }
+    field status_code  u16 label "Status Code" enum { 0: "Success", 1: "Unspecified Failure" }
+    field assoc_id     u16 label "Association ID" format hex
 
-    summary "802.11 Assoc Resp {addr2} -> {addr1} ({status_code})"
+    summary "802.11 Assoc Response status={status_code}"
 }

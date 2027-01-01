@@ -51,8 +51,14 @@ static int parse_map_block(bi_parser_t *ps, bi_map_entry_t **out_items, size_t *
         }
         items[count].key = key;
         bi_copy_str(items[count].label, sizeof(items[count].label), ps->cur.text);
-        count++;
+        items[count].desc[0] = '\0';
         bi_advance(ps);
+        /* Optional layman description string right after label: 0x0001: "ESS" "Standard AP" */
+        if (ps->cur.kind == TOK_STRING) {
+            bi_copy_str(items[count].desc, sizeof(items[count].desc), ps->cur.text);
+            bi_advance(ps);
+        }
+        count++;
         if (ps->cur.kind == TOK_COMMA) {
             bi_advance(ps);
         }
@@ -68,10 +74,17 @@ static int parse_map_block(bi_parser_t *ps, bi_map_entry_t **out_items, size_t *
     return 0;
 }
 
-static int parse_field_stmt(bi_parser_t *ps, bi_stmt_t *st) {
+static int parse_field_stmt_ex(bi_parser_t *ps, bi_stmt_t *st, int is_tlv) {
     memset(st, 0, sizeof(*st));
     st->kind = BI_STMT_FIELD;
-    bi_advance(ps); /* consume 'field' */
+    st->is_tlv = is_tlv;
+    bi_advance(ps); /* consume 'field' or 'tlv' */
+
+    if (is_tlv) {
+        if (bi_expect(ps, TOK_NUM, "TLV numeric tag") != 0) return -1;
+        st->tlv_tag = (uint8_t)ps->cur.num;
+        bi_advance(ps);
+    }
 
     if (bi_expect(ps, TOK_IDENT, "field name") != 0) return -1;
     bi_copy_str(st->name, sizeof(st->name), ps->cur.text);
@@ -145,6 +158,16 @@ static int parse_field_stmt(bi_parser_t *ps, bi_stmt_t *st) {
             bi_advance(ps);
             if (bi_expect(ps, TOK_STRING, "hint/clue string") != 0) return -1;
             bi_copy_str(st->hint, sizeof(st->hint), ps->cur.text);
+            bi_advance(ps);
+        } else if (strcmp(ps->cur.text, "default") == 0) {
+            bi_advance(ps);
+            if (bi_expect(ps, TOK_STRING, "default value string") != 0) return -1;
+            bi_copy_str(st->default_val, sizeof(st->default_val), ps->cur.text);
+            bi_advance(ps);
+        } else if (strcmp(ps->cur.text, "section") == 0) {
+            bi_advance(ps);
+            if (bi_expect(ps, TOK_STRING, "section name string") != 0) return -1;
+            bi_copy_str(st->section, sizeof(st->section), ps->cur.text);
             bi_advance(ps);
         } else if (strcmp(ps->cur.text, "format") == 0) {
             bi_advance(ps);
@@ -245,12 +268,21 @@ static int parse_stmt(bi_parser_t *ps, bi_block_t *blk, bi_protocol_t *proto_opt
         bi_advance(ps);
         return 0;
     }
+    if (proto_opt != NULL && strcmp(kw, "builder") == 0) {
+        bi_advance(ps);
+        proto_opt->has_builder = 1;
+        return bi_parse_block(ps, &proto_opt->build_body, NULL);
+    }
 
     bi_stmt_t st;
     memset(&st, 0, sizeof(st));
 
     if (strcmp(kw, "field") == 0) {
-        if (parse_field_stmt(ps, &st) != 0) return -1;
+        if (parse_field_stmt_ex(ps, &st, 0) != 0) return -1;
+        return push_stmt(blk, &st);
+    }
+    if (strcmp(kw, "tlv") == 0) {
+        if (parse_field_stmt_ex(ps, &st, 1) != 0) return -1;
         return push_stmt(blk, &st);
     }
     if (strcmp(kw, "skip") == 0 || strcmp(kw, "seek") == 0) {
