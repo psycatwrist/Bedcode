@@ -1,6 +1,10 @@
 #ifndef BEDCODE_DECODE_INTERNAL_H
 #define BEDCODE_DECODE_INTERNAL_H
 
+#ifndef _DEFAULT_SOURCE
+#define _DEFAULT_SOURCE
+#endif
+
 #include "bedcode.h"
 
 /* Big-endian (network byte order) readers — safe against unaligned pointers. */
@@ -37,7 +41,7 @@ static inline uint64_t bedcode_read_u64_le(const uint8_t *p) {
            ((uint64_t)bedcode_read_u32_le(p + 4) << 32);
 }
 
-/* Formatting helpers (implemented in bedcode.c). */
+/* core/format.c */
 void bedcode_copy_str(char *dst, size_t dst_size, const char *src);
 void bedcode_set_proto(bedcode_packet_t *out, const char *proto);
 void bedcode_format_mac(const uint8_t *mac, char *buf, size_t len);
@@ -46,7 +50,8 @@ void bedcode_format_ipv6(const uint8_t *ip, char *buf, size_t len);
 void bedcode_format_hex(const uint8_t *bytes, size_t n, char *buf, size_t buf_size);
 void bedcode_format_ascii_safe(const uint8_t *bytes, size_t n, char *buf, size_t buf_size);
 
-/* Layer 2 decoders (decode_l2.c) */
+/* l2/ */
+const char *bedcode_ethertype_name(uint16_t ethertype);
 void bedcode_decode_ethernet(const uint8_t *data, size_t len, bedcode_packet_t *out);
 void bedcode_decode_linux_sll(const uint8_t *data, size_t len, bedcode_packet_t *out);
 void bedcode_decode_arp(const uint8_t *data, size_t len, size_t offset, bedcode_packet_t *out);
@@ -56,13 +61,29 @@ void bedcode_dispatch_ethertype(uint16_t ethertype,
                                 size_t offset,
                                 bedcode_packet_t *out);
 
-/* Wi-Fi Radiotap + IEEE 802.11 decoder (decode_wifi.c) */
+/* wifi/ */
 void bedcode_decode_radiotap(const uint8_t *data, size_t len, bedcode_packet_t *out);
+void bedcode_decode_80211_frame(const uint8_t *data, size_t len, size_t offset,
+                                int rt_has_fcs, int rt_chan, int rt_dbm,
+                                bedcode_packet_t *out);
+void bedcode_decode_wifi_ies(const uint8_t *ies,
+                             size_t ies_base_off,
+                             size_t ies_len,
+                             bedcode_packet_t *out,
+                             char *out_ssid,
+                             size_t ssid_sz,
+                             char *out_sec,
+                             size_t sec_sz,
+                             int *out_chan);
 
-/* EAPOL / 802.1X decoder (decode_eapol.c) */
+/* eapol/ */
 void bedcode_decode_eapol(const uint8_t *data, size_t len, size_t offset, bedcode_packet_t *out);
+void bedcode_decode_eapol_key(const uint8_t *data, size_t len, size_t body_off,
+                              size_t body_avail, bedcode_packet_t *out);
+void bedcode_decode_eap_packet(const uint8_t *p, size_t base_off, size_t len,
+                               bedcode_packet_t *out);
 
-/* Layer 3 decoders (decode_l3.c) */
+/* l3/ */
 void bedcode_decode_ipv4(const uint8_t *data, size_t len, size_t offset, bedcode_packet_t *out);
 void bedcode_decode_ipv6(const uint8_t *data, size_t len, size_t offset, bedcode_packet_t *out);
 void bedcode_dispatch_ip_proto(uint8_t proto,
@@ -71,14 +92,24 @@ void bedcode_dispatch_ip_proto(uint8_t proto,
                                size_t offset,
                                bedcode_packet_t *out);
 
-/* Layer 4 decoders (decode_l4.c) */
+/* l4/ */
 void bedcode_decode_tcp(const uint8_t *data, size_t len, size_t offset, bedcode_packet_t *out);
 void bedcode_decode_udp(const uint8_t *data, size_t len, size_t offset, bedcode_packet_t *out);
 void bedcode_decode_icmp(const uint8_t *data, size_t len, size_t offset, bedcode_packet_t *out);
 void bedcode_decode_icmpv6(const uint8_t *data, size_t len, size_t offset, bedcode_packet_t *out);
 void bedcode_decode_igmp(const uint8_t *data, size_t len, size_t offset, bedcode_packet_t *out);
 
-/* Layer 7 payload decoders (decode_l7.c) */
+/* l7/ */
+int bedcode_extract_line(const uint8_t *p, size_t len, char *out, size_t out_size);
+int bedcode_decode_dns(const uint8_t *p, size_t base_off, size_t len, bedcode_packet_t *out);
+int bedcode_decode_dhcp(const uint8_t *p, size_t base_off, size_t len, bedcode_packet_t *out);
+int bedcode_decode_ntp(const uint8_t *p, size_t base_off, size_t len, bedcode_packet_t *out);
+int bedcode_decode_http(const uint8_t *p, size_t base_off, size_t len, bedcode_packet_t *out);
+int bedcode_decode_ssh(const uint8_t *p, size_t base_off, size_t len, bedcode_packet_t *out);
+int bedcode_decode_text_service(const uint8_t *p, size_t base_off, size_t len,
+                                uint16_t src_port, uint16_t dst_port,
+                                bedcode_packet_t *out);
+int bedcode_decode_tls(const uint8_t *p, size_t base_off, size_t len, bedcode_packet_t *out);
 void bedcode_decode_l7_udp(const uint8_t *data, size_t len, size_t offset,
                            uint16_t src_port, uint16_t dst_port, bedcode_packet_t *out);
 void bedcode_decode_l7_tcp(const uint8_t *data, size_t len, size_t offset,

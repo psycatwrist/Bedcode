@@ -13,21 +13,50 @@ PCDIR   ?= $(LIBDIR)/pkgconfig
 VERSION   := 0.1.0
 SOVERSION := 0
 
-CFLAGS   := -std=c11 -Wall -Wextra -Wpedantic -O2 -Iinclude -Isrc
+CFLAGS   := -std=c11 -Wall -Wextra -Wpedantic -O2 -Iinclude -Isrc/core -Isrc/bedins
 PICFLAGS := -fPIC
 
 BUILD_DIR := build
 BIN_DIR   := bin
 
-SRCS := src/bedcode.c \
-        src/decode_l2.c \
-        src/decode_wifi.c \
-        src/decode_eapol.c \
-        src/decode_l3.c \
-        src/decode_l4.c \
-        src/decode_l7.c \
-        src/bedins_parse.c \
-        src/bedins_engine.c
+SRCS := src/core/format.c \
+        src/core/link.c \
+        src/core/fields.c \
+        src/core/dispatch.c \
+        src/l2/ethernet.c \
+        src/l2/linux_sll.c \
+        src/l2/arp.c \
+        src/wifi/radiotap.c \
+        src/wifi/ieee80211_ies.c \
+        src/wifi/ieee80211.c \
+        src/eapol/eapol.c \
+        src/eapol/eap.c \
+        src/eapol/eapol_key.c \
+        src/l3/ipv4.c \
+        src/l3/ipv6.c \
+        src/l4/tcp.c \
+        src/l4/udp.c \
+        src/l4/icmp.c \
+        src/l4/icmpv6.c \
+        src/l4/igmp.c \
+        src/l7/dns.c \
+        src/l7/dhcp.c \
+        src/l7/ntp.c \
+        src/l7/http.c \
+        src/l7/tls.c \
+        src/l7/text_protos.c \
+        src/l7/dispatch_l7.c \
+        src/bedins/lexer.c \
+        src/bedins/parse_expr.c \
+        src/bedins/parse_stmt.c \
+        src/bedins/parse_file.c \
+        src/bedins/jbuf.c \
+        src/bedins/rt_vars.c \
+        src/bedins/rt_tree.c \
+        src/bedins/exec.c \
+        src/bedins/fetch.c \
+        src/bedins/index.c \
+        src/bedins/api.c
 
 OBJS     := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SRCS))
 PIC_OBJS := $(patsubst src/%.c,$(BUILD_DIR)/pic/%.o,$(SRCS))
@@ -62,10 +91,11 @@ $(BUILD_DIR):
 $(BIN_DIR):
 	@mkdir -p $(BIN_DIR)
 
-$(BUILD_DIR)/%.o: src/%.c include/bedcode.h include/bedins.h src/decode_internal.h src/bedins_ast.h | $(BUILD_DIR)
+$(BUILD_DIR)/%.o: src/%.c include/bedcode.h include/bedins.h src/core/decode_internal.h src/bedins/bedins_ast.h | $(BUILD_DIR)
+	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/pic/%.o: src/%.c include/bedcode.h include/bedins.h src/decode_internal.h src/bedins_ast.h
+$(BUILD_DIR)/pic/%.o: src/%.c include/bedcode.h include/bedins.h src/core/decode_internal.h src/bedins/bedins_ast.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(PICFLAGS) -c $< -o $@
 

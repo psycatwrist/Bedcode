@@ -21,17 +21,54 @@ bedcode/
 │   ├── bedcode.h              # Public C decoder API (zero heap allocs)
 │   └── bedins.h               # Public .bedins dissector engine API
 ├── src/
-│   ├── decode_internal.h      # Endian readers, MAC/IP/hex/ASCII formatters, sub-decoder protos
-│   ├── bedcode.c              # bedcode_decode() dispatcher, field helpers, formatters
-│   ├── decode_l2.c            # Ethernet II, 802.1Q / 802.1ad VLAN, ARP
-│   ├── decode_wifi.c          # Radiotap + IEEE 802.11 + Beacon IEs (RSN, Country, BSS Load, HT/VHT/HE) + LLC/SNAP
-│   ├── decode_eapol.c         # 802.1X / EAPOL, full EAPOL-Key M1–M4 + RSN IE cipher/AKM, EAP
-│   ├── decode_l3.c            # IPv4, IPv6, ICMP, ICMPv6, IGMP
-│   ├── decode_l4.c            # TCP, UDP
-│   ├── decode_l7.c            # DNS, DHCP, HTTP, TLS (incl. SNI), NTP, SSH, FTP, SMTP, POP3, IMAP
-│   ├── bedins_ast.h           # Internal AST, runtime structs, engine struct
-│   ├── bedins_parse.c         # Lexer & recursive-descent parser for .bedins files
-│   └── bedins_engine.c        # Dispatch index, runtime evaluator, JSON serializer, fetch/sync runner
+│   ├── core/
+│   │   ├── decode_internal.h  # Endian readers, _DEFAULT_SOURCE, shared internal protos
+│   │   ├── format.c           # String copy, proto setter, MAC/IPv4/IPv6/hex/ASCII formatters
+│   │   ├── link.c             # bedcode_link_from_name()
+│   │   ├── fields.c           # bedcode_add_field(), bedcode_add_field_at(), bedcode_find_field()
+│   │   └── dispatch.c         # build_summary(), bedcode_decode()
+│   ├── l2/
+│   │   ├── ethernet.c         # Ethernet II, 802.1Q/802.1ad VLAN, EtherType dispatch
+│   │   ├── linux_sll.c        # Linux cooked capture (SLL)
+│   │   └── arp.c              # ARP request/reply
+│   ├── wifi/
+│   │   ├── radiotap.c         # Radiotap presence bitmap, freq/channel, signal dBm
+│   │   ├── ieee80211_ies.c    # Beacon/Probe IEs (SSID, RSN/WPA2, Country, BSS Load, HT/VHT/HE)
+│   │   └── ieee80211.c        # 802.11 Mgmt/Ctrl/Data frame decoder + LLC/SNAP
+│   ├── eapol/
+│   │   ├── eapol.c            # IEEE 802.1X / EAPOL header & dispatch
+│   │   ├── eap.c              # EAP packet decoder
+│   │   └── eapol_key.c        # EAPOL-Key M1–M4 detection, ANonce/SNonce, MIC, RSN IE
+│   ├── l3/
+│   │   ├── ipv4.c             # IPv4 header + IP protocol dispatch
+│   │   └── ipv6.c             # IPv6 header + next-header dispatch
+│   ├── l4/
+│   │   ├── tcp.c              # TCP header & flag formatter
+│   │   ├── udp.c              # UDP header
+│   │   ├── icmp.c             # ICMPv4
+│   │   ├── icmpv6.c           # ICMPv6
+│   │   └── igmp.c             # IGMP
+│   ├── l7/
+│   │   ├── dns.c              # DNS queries/answers & label decoding
+│   │   ├── dhcp.c             # DHCP fields & options
+│   │   ├── ntp.c              # NTP header
+│   │   ├── http.c             # HTTP request/response line & headers
+│   │   ├── tls.c              # TLS record + ClientHello SNI
+│   │   ├── text_protos.c      # SSH banner & text services (FTP/SMTP/POP3/IMAP)
+│   │   └── dispatch_l7.c      # L7 TCP/UDP port & heuristic dispatch
+│   └── bedins/
+│       ├── bedins_ast.h       # AST, lexer/parser, runtime & engine structs, protos
+│       ├── lexer.c            # Tokenizer & error reporting
+│       ├── parse_expr.c       # Expressions, hex patterns, condition parser
+│       ├── parse_stmt.c       # Statements, field/enum/flags, blocks
+│       ├── parse_file.c       # File loader for protocol & download/fetch blocks
+│       ├── jbuf.c             # Dynamic JSON string builder
+│       ├── rt_vars.c          # Runtime variables, expression & condition evaluator
+│       ├── rt_tree.c          # Parse-tree node builder, JSON emitter, flattener
+│       ├── exec.c             # Block/protocol executor & dispatch fallback
+│       ├── fetch.c            # URL/path guards & atomic curl downloader
+│       ├── index.c            # Engine lifecycle, dir loader, dispatch index lookup
+│       └── api.c              # bedins_parse_packet() & bedins_parse_to_json()
 ├── bedins_lib/                # Standard library: 22 .bedins files -> 39 dispatch rules
 ├── examples/
 │   ├── bedcode_cli.c          # CLI: index / validate / sync / parse
