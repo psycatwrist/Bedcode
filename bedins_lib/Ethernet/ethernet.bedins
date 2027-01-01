@@ -1,0 +1,29 @@
+# Ethernet II & 802.1Q VLAN framing
+
+protocol Ethernet {
+    id 1000
+    when link == "EN10MB"
+    layer "ETH"
+    endian big
+
+    field dst_mac   mac label "Destination MAC"
+    field src_mac   mac label "Source MAC"
+    field ethertype u16 label "EtherType" format hex enum {
+        0x0800: "IPv4",
+        0x0806: "ARP",
+        0x8100: "802.1Q VLAN",
+        0x86dd: "IPv6",
+        0x888e: "EAPOL"
+    }
+
+    if ethertype == 0x8100 {
+        group "802.1Q VLAN" {
+            field tci       u16 label "VLAN TCI" format hex
+            field vlan_id   bits(tci, 0, 12) label "VLAN ID"
+            field pcp       bits(tci, 13, 3) label "Priority (PCP)"
+            field ethertype u16 label "Inner EtherType" format hex
+        }
+    }
+
+    next ethertype = ethertype
+}

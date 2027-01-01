@@ -1,0 +1,14 @@
+# SMTP Control Channel (matched by ASCII command magic)
+
+protocol SMTP {
+    id 7050
+    when ascii[0, 5] == "EHLO "
+    when ascii[0, 5] == "HELO "
+    when ascii[0, 5] == "MAIL "
+    when ascii[0, 5] == "RCPT "
+    layer "SMTP"
+    endian big
+
+    field message rest label "SMTP Line" format ascii
+    summary "SMTP {message}"
+}

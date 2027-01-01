@@ -1,0 +1,19 @@
+# UDP (RFC 768)
+
+protocol UDP {
+    id 3010
+    when ip_proto == 17
+    layer "UDP"
+    endian big
+
+    field src_port u16 label "Source Port"
+    field dst_port u16 label "Destination Port"
+    field length   u16 label "Length"
+    field checksum u16 label "Checksum" format hex
+
+    if avail > 0 {
+        next port = dst_port
+    }
+
+    summary "UDP {src_ip}:{src_port} -> {dst_ip}:{dst_port}"
+}

@@ -1,0 +1,25 @@
+# IPv6 (RFC 8200)
+
+protocol IPv6 {
+    id 2010
+    when ethertype == 0x86dd
+    layer "IPv6"
+    endian big
+
+    field vtf         u32  label "Ver / TC / Flow" format hex
+    field version     bits(vtf, 28, 4) label "Version"
+    field tc          bits(vtf, 20, 8) label "Traffic Class" format hex
+    field flow_label  bits(vtf, 0, 20) label "Flow Label" format hex
+    field payload_len u16  label "Payload Length"
+    field next_hdr    u8   label "Next Header" enum {
+        6: "TCP",
+        17: "UDP",
+        58: "ICMPv6"
+    }
+    field hop_limit   u8   label "Hop Limit"
+    field src_ip      ipv6 label "Source IPv6"
+    field dst_ip      ipv6 label "Destination IPv6"
+
+    summary "IPv6 {src_ip} -> {dst_ip} ({next_hdr})"
+    next ip_proto = next_hdr
+}

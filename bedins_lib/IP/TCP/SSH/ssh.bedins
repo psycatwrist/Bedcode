@@ -1,0 +1,11 @@
+# SSH — Secure Shell Banner (matched by ASCII magic)
+
+protocol SSH {
+    id 7020
+    when ascii[0, 4] == "SSH-"
+    layer "SSH"
+    endian big
+
+    field banner rest label "SSH Banner" format ascii
+    summary "SSH {banner}"
+}

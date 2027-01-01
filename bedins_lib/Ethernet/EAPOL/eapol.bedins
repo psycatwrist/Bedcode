@@ -1,0 +1,51 @@
+# IEEE 802.1X / EAPOL & WPA/WPA2/WPA3 4-Way Handshake
+
+protocol EAPOL {
+    id 4000
+    when ethertype == 0x888e
+    layer "EAPOL"
+    endian big
+
+    field version  u8  label "802.1X Version" enum {
+        1: "802.1X-2001",
+        2: "802.1X-2004",
+        3: "802.1X-2010"
+    }
+    field type     u8  label "Packet Type" enum {
+        0: "EAP-Packet",
+        1: "EAPOL-Start",
+        2: "EAPOL-Logoff",
+        3: "EAPOL-Key",
+        4: "EAPOL-Encap-ASF-Alert"
+    }
+    field body_len u16 label "Body Length"
+
+    if type == 3 {
+        group "EAPOL-Key" {
+            field descriptor   u8        label "Key Descriptor" enum { 2: "RSN / IEEE 802.11i", 254: "WPA" }
+            field key_info     u16       label "Key Info" flags {
+                0x0008: "Pairwise",
+                0x0040: "Install",
+                0x0080: "ACK",
+                0x0100: "MIC",
+                0x0200: "Secure",
+                0x0400: "Error",
+                0x0800: "Request",
+                0x1000: "Encrypted-Data"
+            }
+            field key_len      u16       label "Key Length"
+            field replay       u64       label "Replay Counter"
+            field nonce        bytes[32] label "Key Nonce (ANonce/SNonce)"
+            field key_iv       bytes[16] label "Key IV"
+            field key_rsc      bytes[8]  label "Key RSC"
+            field key_id       bytes[8]  label "Key ID / Reserved"
+            field key_mic      bytes[16] label "Key MIC"
+            field key_data_len u16       label "Key Data Length"
+            if key_data_len > 0 {
+                field key_data bytes[key_data_len] label "Key Data"
+            }
+        }
+    }
+
+    summary "EAPOL {type} (v{version})"
+}

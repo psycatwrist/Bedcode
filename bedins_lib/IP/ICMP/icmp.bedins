@@ -1,0 +1,34 @@
+# ICMP — Internet Control Message Protocol
+
+protocol ICMP {
+    id 3020
+    when ip_proto == 1
+    layer "ICMP"
+    endian big
+
+    field type     u8  label "Type" enum {
+        0: "Echo Reply",
+        3: "Destination Unreachable",
+        5: "Redirect",
+        8: "Echo Request",
+        11: "Time Exceeded"
+    }
+    field code     u8  label "Code"
+    field checksum u16 label "Checksum" format hex
+
+    if type == 8 {
+        group "Echo Details" {
+            field id  u16 label "Identifier"
+            field seq u16 label "Sequence"
+        }
+    } else {
+        if type == 0 {
+            group "Echo Details" {
+                field id  u16 label "Identifier"
+                field seq u16 label "Sequence"
+            }
+        }
+    }
+
+    summary "ICMP {type} {src_ip} -> {dst_ip}"
+}

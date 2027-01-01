@@ -1,0 +1,21 @@
+# IGMP — Internet Group Management Protocol
+
+protocol IGMP {
+    id 3030
+    when ip_proto == 2
+    layer "IGMP"
+    endian big
+
+    field type     u8   label "Type" enum {
+        0x11: "Membership Query",
+        0x12: "v1 Membership Report",
+        0x16: "v2 Membership Report",
+        0x17: "Leave Group",
+        0x22: "v3 Membership Report"
+    }
+    field max_resp u8   label "Max Resp Time"
+    field checksum u16  label "Checksum" format hex
+    field group_ip ipv4 label "Group Address"
+
+    summary "IGMP {type} group={group_ip}"
+}

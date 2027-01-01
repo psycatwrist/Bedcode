@@ -1,0 +1,58 @@
+# Radiotap + IEEE 802.11 Frame Header (Monitor Mode)
+
+protocol Radiotap {
+    id 5000
+    when link == "IEEE802_11_RADIO"
+    layer "RADIOTAP"
+    endian little
+
+    field rt_version u8  label "Version"
+    field rt_pad     u8  label "Padding"
+    field rt_len     u16 label "Header Length"
+    field present    u32 label "Present Flags" format hex
+
+    seek rt_len
+
+    group "IEEE 802.11" {
+        field fc         u16 label "Frame Control" format hex
+        field fc_type    bits(fc, 2, 2) label "Frame Type" enum {
+            0: "Management",
+            1: "Control",
+            2: "Data",
+            3: "Extension"
+        }
+        field fc_subtype bits(fc, 4, 4) label "Subtype"
+        field wifi_fc    expr(fc & 0x00fc) label "Type/Subtype" format hex
+        field duration   u16 label "Duration (us)"
+        field addr1      mac label "Receiver / DA"
+        if fc_type != 1 {
+            if avail >= 12 {
+                field addr2 mac label "Transmitter / SA"
+                field addr3 mac label "BSSID"
+            }
+            if avail >= 2 {
+                field seq_ctrl u16 label "Sequence Control" format hex
+            }
+        }
+    }
+
+    if fc_type == 0 {
+        next wifi_fc = wifi_fc
+    } else {
+        if fc_type == 2 {
+            # QoS Data (subtype 8) carries an extra 2-byte QoS Control field
+            if fc_subtype == 8 {
+                if avail >= 2 {
+                    field qos_ctrl u16 label "QoS Control" format hex
+                }
+            }
+            # Chain LLC/SNAP-encapsulated EAPOL (802.1X / WPA 4-way handshake) -> id 4000
+            if bytes[0, 8] == "aa aa 03 00 00 00 88 8e" {
+                skip 8
+                next ethertype = 0x888e
+            }
+        }
+    }
+
+    summary "802.11 {fc_type} -> {addr1}"
+}

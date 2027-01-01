@@ -1,0 +1,20 @@
+# Build outputs
+build/
+bin/
+*.o
+*.a
+*.so
+*.so.*
+*.pc
+
+# Capture / temporary files
+*.pcap
+*.pcapng
+*.tmp.*
+
+# Editor / OS files
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store

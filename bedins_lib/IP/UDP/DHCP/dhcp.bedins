@@ -1,0 +1,36 @@
+# DHCP / BOOTP (UDP Ports 67 & 68)
+
+protocol DHCP {
+    id 7060
+    when port == 67
+    when port == 68
+    layer "DHCP"
+    endian big
+
+    field op      u8   label "Operation" enum {
+        1: "BOOTREQUEST (Client)",
+        2: "BOOTREPLY (Server)"
+    }
+    field htype   u8   label "Hardware Type" enum { 1: "Ethernet" }
+    field hlen    u8   label "Hardware Addr Len"
+    field hops    u8   label "Hops"
+    field xid     u32  label "Transaction ID" format hex
+    field secs    u16  label "Seconds Elapsed"
+    field flags   u16  label "Flags" format hex
+    field ciaddr  ipv4 label "Client IP"
+    field yiaddr  ipv4 label "Your (Assigned) IP"
+    field siaddr  ipv4 label "Server IP"
+    field giaddr  ipv4 label "Gateway/Relay IP"
+    field chaddr  mac  label "Client MAC"
+    skip 10
+    field sname   bytes[64] label "Server Host Name"
+    field file    bytes[128] label "Boot File Name"
+    if avail >= 4 {
+        field magic u32 label "DHCP Magic Cookie" format hex
+        if avail > 0 {
+            field options rest label "DHCP Options"
+        }
+    }
+
+    summary "DHCP {op} xid={xid} yiaddr={yiaddr}"
+}

@@ -1,0 +1,38 @@
+# ICMPv6 (RFC 4443)
+
+protocol ICMPv6 {
+    id 3040
+    when ip_proto == 58
+    layer "ICMPv6"
+    endian big
+
+    field type     u8  label "Type" enum {
+        1: "Destination Unreachable",
+        2: "Packet Too Big",
+        3: "Time Exceeded",
+        128: "Echo Request",
+        129: "Echo Reply",
+        133: "Router Solicitation",
+        134: "Router Advertisement",
+        135: "Neighbor Solicitation",
+        136: "Neighbor Advertisement"
+    }
+    field code     u8  label "Code"
+    field checksum u16 label "Checksum" format hex
+
+    if type == 128 {
+        group "Echo Details" {
+            field id  u16 label "Identifier"
+            field seq u16 label "Sequence"
+        }
+    } else {
+        if type == 129 {
+            group "Echo Details" {
+                field id  u16 label "Identifier"
+                field seq u16 label "Sequence"
+            }
+        }
+    }
+
+    summary "ICMPv6 {type} {src_ip} -> {dst_ip}"
+}

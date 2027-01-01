@@ -1,0 +1,9 @@
+prefix=@PREFIX@
+libdir=@LIBDIR@
+includedir=@INCDIR@
+
+Name: bedcode
+Description: Standalone zero-libpcap C11 packet decoder and declarative .bedins dissector engine
+Version: @VERSION@
+Libs: -L${libdir} -lbedcode
+Cflags: -I${includedir}

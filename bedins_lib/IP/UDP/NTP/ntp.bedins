@@ -1,0 +1,33 @@
+# NTP — Network Time Protocol (UDP Port 123)
+
+protocol NTP {
+    id 7070
+    when port == 123
+    layer "NTP"
+    endian big
+
+    field li_vn_mode u8  label "Flags (LI/VN/Mode)" format hex
+    field leap       bits(li_vn_mode, 6, 2) label "Leap Indicator"
+    field version    bits(li_vn_mode, 3, 3) label "Version"
+    field mode       bits(li_vn_mode, 0, 3) label "Mode" enum {
+        1: "Symmetric Active",
+        2: "Symmetric Passive",
+        3: "Client",
+        4: "Server",
+        5: "Broadcast"
+    }
+    field stratum    u8  label "Stratum"
+    field poll       i8  label "Poll Interval"
+    field precision  i8  label "Precision"
+    field root_delay u32 label "Root Delay" format hex
+    field root_disp  u32 label "Root Dispersion" format hex
+    field ref_id     u32 label "Reference ID" format hex
+    if avail >= 32 {
+        field ref_ts  u64 label "Reference Timestamp" format hex
+        field orig_ts u64 label "Origin Timestamp" format hex
+        field recv_ts u64 label "Receive Timestamp" format hex
+        field xmit_ts u64 label "Transmit Timestamp" format hex
+    }
+
+    summary "NTP v{version} {mode} (stratum {stratum})"
+}

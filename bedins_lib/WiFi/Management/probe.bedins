@@ -1,0 +1,76 @@
+# IEEE 802.11 Probe Request & Probe Response
+
+protocol WiFiProbeReq {
+    id 5020
+    when wifi_fc == 0x0040
+    layer "PROBE_REQ"
+    endian little
+
+    group "Information Elements" {
+        while avail >= 2 {
+            field ie_tag u8 label "IE Tag" enum {
+                0: "SSID",
+                1: "Supported Rates",
+                3: "DS Parameter Set",
+                45: "HT Capabilities",
+                50: "Extended Rates",
+                221: "Vendor Specific"
+            }
+            field ie_len u8 label "IE Length"
+            if ie_len > 0 {
+                if ie_tag == 0 {
+                    field ssid ascii[ie_len] label "Target SSID"
+                } else {
+                    field ie_data bytes[ie_len] label "Data"
+                }
+            }
+        }
+    }
+
+    summary "Probe Request from {addr2} (SSID={ssid})"
+}
+
+protocol WiFiProbeResp {
+    id 5021
+    when wifi_fc == 0x0050
+    layer "PROBE_RESP"
+    endian little
+
+    field timestamp       u64 label "Timestamp (TSFT)" format hex
+    field beacon_interval u16 label "Beacon Interval (TU)"
+    field capabilities    u16 label "Capabilities" format hex flags {
+        0x0001: "ESS",
+        0x0010: "Privacy (Encrypted)"
+    }
+
+    group "Information Elements" {
+        while avail >= 2 {
+            field ie_tag u8 label "IE Tag" enum {
+                0: "SSID",
+                1: "Supported Rates",
+                3: "DS Parameter Set",
+                7: "Country",
+                48: "RSN (WPA2/WPA3)",
+                221: "Vendor Specific"
+            }
+            field ie_len u8 label "IE Length"
+            if ie_len > 0 {
+                if ie_tag == 0 {
+                    field ssid ascii[ie_len] label "SSID"
+                } else {
+                    if ie_tag == 3 {
+                        if ie_len == 1 {
+                            field ds_channel u8 label "Channel"
+                        } else {
+                            field ie_data bytes[ie_len] label "Data"
+                        }
+                    } else {
+                        field ie_data bytes[ie_len] label "Data"
+                    }
+                }
+            }
+        }
+    }
+
+    summary "Probe Response: {ssid} (ch {ds_channel}, {addr3})"
+}

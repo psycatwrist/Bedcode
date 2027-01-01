@@ -1,0 +1,16 @@
+# FTP Control Channel (matched by ASCII command/response magic)
+
+protocol FTP {
+    id 7040
+    when ascii[0, 5] == "USER "
+    when ascii[0, 5] == "PASS "
+    when ascii[0, 4] == "220 "
+    when ascii[0, 4] == "230 "
+    when ascii[0, 5] == "RETR "
+    when ascii[0, 5] == "STOR "
+    layer "FTP"
+    endian big
+
+    field message rest label "FTP Line" format ascii
+    summary "FTP {message}"
+}

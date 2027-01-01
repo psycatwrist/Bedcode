@@ -1,0 +1,20 @@
+# DNS Header (UDP/TCP Port 53)
+
+protocol DNS {
+    id 7000
+    when port == 53
+    layer "DNS"
+    endian big
+
+    field txid    u16 label "Transaction ID" format hex
+    field flags   u16 label "Flags" format hex
+    field qdcount u16 label "Questions"
+    field ancount u16 label "Answers"
+    field nscount u16 label "Authority RRs"
+    field arcount u16 label "Additional RRs"
+    if avail > 0 {
+        field body rest label "Query / Answer Data"
+    }
+
+    summary "DNS txid={txid} Q={qdcount} A={ancount}"
+}

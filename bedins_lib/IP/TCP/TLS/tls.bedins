@@ -1,0 +1,27 @@
+# TLS — Transport Layer Security Record (matched by byte magic)
+
+protocol TLS {
+    id 7030
+    when bytes[0, 2] == 0x1603
+    when bytes[0, 2] == 0x1703
+    layer "TLS"
+    endian big
+
+    field content_type u8  label "Record Type" enum {
+        20: "ChangeCipherSpec",
+        21: "Alert",
+        22: "Handshake",
+        23: "Application Data"
+    }
+    field version      u16 label "TLS Version" format hex enum {
+        0x0301: "TLS 1.0",
+        0x0302: "TLS 1.1",
+        0x0303: "TLS 1.2/1.3"
+    }
+    field record_len   u16 label "Record Length"
+    if avail > 0 {
+        field record_data rest label "Record Data"
+    }
+
+    summary "TLS {content_type} ({version}, {record_len} B)"
+}

@@ -1,0 +1,13 @@
+# HTTP — Hypertext Transfer Protocol (matched by ASCII magic)
+
+protocol HTTP {
+    id 7010
+    when ascii[0, 4] == "GET "
+    when ascii[0, 5] == "POST "
+    when ascii[0, 5] == "HTTP/"
+    layer "HTTP"
+    endian big
+
+    field payload rest label "HTTP Message" format ascii
+    summary "HTTP {src_ip}:{src_port} -> {dst_ip}:{dst_port}"
+}
