@@ -49,7 +49,7 @@ protocol WiFiBeacon {
         tlv 0  ssid    ascii label "SSID (Network Name)"    section "4. Information Elements (TLV)" default "NetHat_Lab" hint "Human-readable Wi-Fi name shown in your phone's list (leave empty for hidden)"
         tlv 1  rates   bytes label "Supported Rates"         section "4. Information Elements (TLV)" default "82848b96"   hint "Basic speeds hex: 82848b96 (1-11 Mbps b), 82848b960c121824 (b/g), 8c129824b048606c (a/g)"
         tlv 3  channel u8    label "Wi-Fi Channel"           section "4. Information Elements (TLV)" default "6"          hint "Channel number advertised inside the beacon (1–14 for 2.4 GHz)"
-        tlv 7  country ascii label "Country Code (optional)" section "4. Information Elements (TLV)" hint "2-letter region code like US, IN, DE (leave blank to omit)"
+        tlv 7  country bytes label "Country IE (optional hex)" section "4. Information Elements (TLV)" hint "IEEE 802.11 requires >= 6 bytes: 3-char country + [first_ch, count, max_dBm], e.g. 494e20010d14 (IN). Leave blank to omit."
         tlv 48 rsn     bytes label "Security IE / RSN"       section "4. Information Elements (TLV)" hint "Leave blank for Open, or paste 0100000fac040100000fac040100000fac020c00 for WPA2-PSK (CCMP/AES)"
     }
 

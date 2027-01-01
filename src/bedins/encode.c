@@ -408,6 +408,16 @@ static int encode_value(const bi_stmt_t *st,
             size_t w = (st->ftype == BI_FT_U8) ? 1 :
                        (st->ftype == BI_FT_U16) ? 2 :
                        (st->ftype == BI_FT_U32) ? 4 : 8;
+            uint64_t max_v = (w == 1) ? 0xFFULL :
+                             (w == 2) ? 0xFFFFULL :
+                             (w == 4) ? 0xFFFFFFFFULL : UINT64_MAX;
+            if (v > max_v) {
+                if (errbuf && errbuf_size > 0) {
+                    snprintf(errbuf, errbuf_size, "value %llu out of range for %s '%s' (max %llu)",
+                             (unsigned long long)v, ftype_name(st->ftype), st->name, (unsigned long long)max_v);
+                }
+                return -1;
+            }
             write_int(out, v, w, big_endian);
             return 0;
         }
@@ -426,6 +436,15 @@ static int encode_value(const bi_stmt_t *st,
                 }
             }
             size_t w = (st->ftype == BI_FT_I8) ? 1 : (st->ftype == BI_FT_I16) ? 2 : 4;
+            int64_t min_sv = (w == 1) ? INT8_MIN : (w == 2) ? INT16_MIN : INT32_MIN;
+            int64_t max_sv = (w == 1) ? INT8_MAX : (w == 2) ? INT16_MAX : INT32_MAX;
+            if (sv < min_sv || sv > max_sv) {
+                if (errbuf && errbuf_size > 0) {
+                    snprintf(errbuf, errbuf_size, "value %lld out of range for %s '%s'",
+                             (long long)sv, ftype_name(st->ftype), st->name);
+                }
+                return -1;
+            }
             write_int(out, (uint64_t)sv, w, big_endian);
             return 0;
         }
@@ -553,7 +572,15 @@ static int encode_block(const bi_block_t *blk,
                 free(tmp.data);
                 return -1;
             }
-            if (tmp.len > 0 && tmp.len <= 255) {
+            if (tmp.len > 255) {
+                free(tmp.data);
+                if (errbuf && errbuf_size > 0) {
+                    snprintf(errbuf, errbuf_size, "TLV '%s' (tag %u) is %zu bytes, exceeding 255-byte limit",
+                             st->name, (unsigned)st->tlv_tag, tmp.len);
+                }
+                return -1;
+            }
+            if (tmp.len > 0) {
                 uint8_t hdr[2] = { st->tlv_tag, (uint8_t)tmp.len };
                 bb_push(out, hdr, 2);
                 bb_push(out, tmp.data, tmp.len);

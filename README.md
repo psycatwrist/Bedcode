@@ -6,8 +6,8 @@ A standalone, **zero-`libpcap`**, pure C11 packet decoding library and declarati
 
 - **Two complementary engines in one tiny library (`libbedcode.a` / `libbedcode.so`):**
   1. **Compiled C decoder (`bedcode.h`):** Fast, zero-heap-allocation L2–L7 decoding (Ethernet, 802.1Q VLAN, ARP, Radiotap + 802.11 + Beacon IEs/RSN/BSS Load, full EAPOL-Key 4-way handshake, IPv4, IPv6, ICMP/ICMPv6/IGMP, TCP, UDP, DNS, DHCP, HTTP, TLS/SNI, NTP, SSH, FTP, SMTP, POP3, IMAP) with **exact byte-span tracking** (`offset`, `length`).
-  2. **Declarative `.bedins` engine (`bedins.h`):** Loads nested protocol rule files into a dispatch index table, assigns numeric **`bedcode-id`s**, supports `bytes[]`/`ascii[]` magic matching, bitfields, expressions, `while` TLV loops, `next` chaining, nested JSON tree output, and secure HTTP/HTTPS `download`/`fetch`/`save`/`sync` manifests.
-- **Ships with `bedins_lib/`:** 22 structured `.bedins` dissectors (39 dispatch rules) across Ethernet, Wi-Fi (Beacons, Probe, Auth, Deauth, Assoc, EAPOL chaining), IPv4/IPv6, TCP/UDP, ICMP/IGMP/ICMPv6, DNS, HTTP, SSH, TLS, FTP, SMTP, DHCP, and NTP.
+  2. **Declarative `.bedins` engine (`bedins.h`):** Loads nested protocol rule files into a dispatch index table, assigns numeric **`bedcode-id`s**, supports `bytes[]`/`ascii[]` magic matching, bitfields, expressions, `while` TLV loops, `next` chaining, nested JSON tree output, and **zero-hex packet synthesis** (`bedins_build_packet()`) with strict integer-range and TLV-length guardrails.
+- **Ships with `bedins_lib/`:** 35 structured `.bedins` dissectors (59 dispatch rules, 46 unique `bedcode-id`s) across Ethernet, Wi-Fi (Beacons, Probe, Auth, Deauth, Assoc, Control, Data, EAPOL chaining), IPv4/IPv6, TCP/UDP, ICMP/IGMP/ICMPv6, DNS, HTTP, SSH, TLS, FTP, SMTP, DHCP, NTP, MQTT, SNMP, and more.
 - **Zero capture dependency:** Works identically on live bytes, `.pcap` replays, sockets, unit tests, or embedded buffers.
 - **CLI tool (`bin/bedcode`):** `index`, `validate`, `sync`, and `parse` raw hex directly into nested JSON.
 
