@@ -134,12 +134,17 @@ static int parse_field_stmt(bi_parser_t *ps, bi_stmt_t *st) {
         bi_advance(ps);
     }
 
-    /* Optional modifiers: label "...", format hex|dec|bin|ascii, enum { ... }, flags { ... } */
+    /* Optional modifiers: label "...", hint "...", format hex|dec|bin|ascii, enum { ... }, flags { ... } */
     while (ps->cur.kind == TOK_IDENT) {
         if (strcmp(ps->cur.text, "label") == 0) {
             bi_advance(ps);
             if (bi_expect(ps, TOK_STRING, "label string") != 0) return -1;
             bi_copy_str(st->label, sizeof(st->label), ps->cur.text);
+            bi_advance(ps);
+        } else if (strcmp(ps->cur.text, "hint") == 0 || strcmp(ps->cur.text, "clue") == 0) {
+            bi_advance(ps);
+            if (bi_expect(ps, TOK_STRING, "hint/clue string") != 0) return -1;
+            bi_copy_str(st->hint, sizeof(st->hint), ps->cur.text);
             bi_advance(ps);
         } else if (strcmp(ps->cur.text, "format") == 0) {
             bi_advance(ps);

@@ -56,6 +56,7 @@ SRCS := src/core/format.c \
         src/bedins/exec.c \
         src/bedins/fetch.c \
         src/bedins/index.c \
+        src/bedins/encode.c \
         src/bedins/api.c
 
 OBJS     := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SRCS))

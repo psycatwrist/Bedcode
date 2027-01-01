@@ -6,15 +6,15 @@ protocol ARP {
     layer "ARP"
     endian big
 
-    field htype u16  label "Hardware Type" enum { 1: "Ethernet" }
-    field ptype u16  label "Protocol Type" format hex
-    field hlen  u8   label "HW Addr Len"
-    field plen  u8   label "Proto Addr Len"
-    field op    u16  label "Operation" enum { 1: "Request", 2: "Reply" }
-    field sha   mac  label "Sender MAC"
-    field spa   ipv4 label "Sender IP"
-    field tha   mac  label "Target MAC"
-    field tpa   ipv4 label "Target IP"
+    field htype u16  label "Hardware Type" hint "1 for Ethernet" enum { 1: "Ethernet" }
+    field ptype u16  label "Protocol Type" hint "0x0800 for IPv4" format hex
+    field hlen  u8   label "HW Addr Len" hint "6 bytes for MAC addresses"
+    field plen  u8   label "Proto Addr Len" hint "4 bytes for IPv4 addresses"
+    field op    u16  label "Operation" hint "1 = Who-has Request, 2 = Is-at Reply" enum { 1: "Request", 2: "Reply" }
+    field sha   mac  label "Sender MAC" hint "Hardware address of sender"
+    field spa   ipv4 label "Sender IP" hint "IPv4 address claimed by sender"
+    field tha   mac  label "Target MAC" hint "00:00:00:00:00:00 for requests"
+    field tpa   ipv4 label "Target IP" hint "IPv4 address being queried"
 
     summary "ARP {op}: {spa} -> {tpa}"
 }

@@ -146,6 +146,57 @@ int bedins_parse_to_json(const bedins_engine_t *engine,
                          char *errbuf,
                          size_t errbuf_size);
 
+/**
+ * Key/value field input used by bedins_build_packet() to synthesize raw bytes
+ * from any loaded .bedins protocol definition.
+ */
+typedef struct bedins_kv {
+    const char *key;
+    const char *value;
+} bedins_kv_t;
+
+/**
+ * Returns a heap-allocated JSON list of all loaded .bedins protocols that have
+ * a non-zero numeric `bedcode_id`, suitable for packet-builder pickers.
+ * Caller must free `*out_json`.
+ */
+int bedins_list_schemas_json(const bedins_engine_t *engine,
+                             char **out_json,
+                             char *errbuf,
+                             size_t errbuf_size);
+
+/**
+ * Returns a heap-allocated JSON schema describing all fields, types, endianness,
+ * enum/flag mappings, and `hint` clues for the given numeric `bedcode_id`.
+ * Caller must free `*out_json`.
+ */
+int bedins_schema_json(const bedins_engine_t *engine,
+                       uint32_t bedcode_id,
+                       char **out_json,
+                       char *errbuf,
+                       size_t errbuf_size);
+
+/**
+ * Synthesizes a ready-to-send raw packet byte buffer from the .bedins schema
+ * identified by `bedcode_id` and caller-supplied `kvs[]` field values.
+ *
+ * Honors the protocol's declared `endian big|little` order and encodes
+ * u8/u16/u32/u64, i8/i16/i32, mac, ipv4, ipv6, bytes (hex), ascii, and rest.
+ * Pass optional key "_payload_hex" to append raw encapsulated bytes (e.g. an
+ * inner layer synthesized by a prior bedins_build_packet() call).
+ *
+ * Caller must free `*out_bytes` with free().
+ * Returns 0 on success, or -1 on error (details in `errbuf`).
+ */
+int bedins_build_packet(const bedins_engine_t *engine,
+                        uint32_t bedcode_id,
+                        const bedins_kv_t *kvs,
+                        size_t kv_count,
+                        uint8_t **out_bytes,
+                        size_t *out_len,
+                        char *errbuf,
+                        size_t errbuf_size);
+
 #ifdef __cplusplus
 }
 #endif

@@ -6,10 +6,10 @@ protocol UDP {
     layer "UDP"
     endian big
 
-    field src_port u16 label "Source Port"
-    field dst_port u16 label "Destination Port"
-    field length   u16 label "Length"
-    field checksum u16 label "Checksum" format hex
+    field src_port u16 label "Source Port" hint "Ephemeral sender port (e.g. 54321)"
+    field dst_port u16 label "Destination Port" hint "Target service port (e.g. 53 DNS, 123 NTP)"
+    field length   u16 label "Length" hint "8-byte header + payload length"
+    field checksum u16 label "Checksum" hint "0x0000 disables checksum on IPv4" format hex
 
     if avail > 0 {
         next port = dst_port

@@ -6,14 +6,14 @@ protocol TCP {
     layer "TCP"
     endian big
 
-    field src_port   u16 label "Source Port"
-    field dst_port   u16 label "Destination Port"
-    field seq        u32 label "Sequence Number"
-    field ack        u32 label "Acknowledgment Number"
-    field data_off_b u8  label "Data Offset Byte" format hex
+    field src_port   u16 label "Source Port" hint "Sender port (e.g. 51234)"
+    field dst_port   u16 label "Destination Port" hint "Target service port (e.g. 80, 443, 22)"
+    field seq        u32 label "Sequence Number" hint "32-bit TCP sequence number"
+    field ack        u32 label "Acknowledgment Number" hint "Next expected byte when ACK flag is set"
+    field data_off_b u8  label "Data Offset Byte" hint "0x50 = standard 20-byte TCP header" format hex
     field doff       bits(data_off_b, 4, 4) label "Header Words"
     field hdr_len    expr(doff * 4)         label "Header Length"
-    field flags      u8  label "Flags" flags {
+    field flags      u8  label "Flags" hint "Bitmask: 0x02=SYN, 0x10=ACK, 0x12=SYN+ACK, 0x04=RST" flags {
         0x01: "FIN",
         0x02: "SYN",
         0x04: "RST",
@@ -23,9 +23,9 @@ protocol TCP {
         0x40: "ECE",
         0x80: "CWR"
     }
-    field window     u16 label "Window Size"
-    field checksum   u16 label "Checksum" format hex
-    field urgent_ptr u16 label "Urgent Pointer"
+    field window     u16 label "Window Size" hint "Receive buffer window (e.g. 64240)"
+    field checksum   u16 label "Checksum" hint "TCP checksum (0x0000 placeholder)" format hex
+    field urgent_ptr u16 label "Urgent Pointer" hint "Usually 0"
 
     if hdr_len > 20 {
         field opt_len expr(hdr_len - 20) label "Options Length"

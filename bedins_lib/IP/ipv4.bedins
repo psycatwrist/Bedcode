@@ -6,25 +6,25 @@ protocol IPv4 {
     layer "IPv4"
     endian big
 
-    field ver_ihl   u8   label "Version / IHL" format hex
+    field ver_ihl   u8   label "Version / IHL" hint "Usually 0x45 (IPv4 + 20-byte header)" format hex
     field version   bits(ver_ihl, 4, 4) label "Version"
     field ihl       bits(ver_ihl, 0, 4) label "IHL (32-bit words)"
     field hdr_len   expr(ihl * 4)       label "Header Length"
-    field tos       u8   label "DSCP / ECN" format hex
-    field total_len u16  label "Total Length"
-    field ident     u16  label "Identification" format hex
-    field frag      u16  label "Flags / Frag Offset" format hex
-    field ttl       u8   label "TTL"
-    field ip_proto  u8   label "Protocol" enum {
+    field tos       u8   label "DSCP / ECN" hint "Type of Service / QoS byte (0x00 default)" format hex
+    field total_len u16  label "Total Length" hint "Header + payload bytes (20 + L4 length)"
+    field ident     u16  label "Identification" hint "Fragment ID (any 16-bit value)" format hex
+    field frag      u16  label "Flags / Frag Offset" hint "0x4000 = Don't Fragment, 0x0000 = default" format hex
+    field ttl       u8   label "TTL" hint "Hop limit (typically 64 or 128)"
+    field ip_proto  u8   label "Protocol" hint "1=ICMP, 6=TCP, 17=UDP" enum {
         1: "ICMP",
         2: "IGMP",
         6: "TCP",
         17: "UDP",
         58: "ICMPv6"
     }
-    field checksum  u16  label "Header Checksum" format hex
-    field src_ip    ipv4 label "Source IP"
-    field dst_ip    ipv4 label "Destination IP"
+    field checksum  u16  label "Header Checksum" hint "IPv4 header checksum (0x0000 if offloaded)" format hex
+    field src_ip    ipv4 label "Source IP" hint "Sender IPv4 address"
+    field dst_ip    ipv4 label "Destination IP" hint "Recipient IPv4 address"
 
     if hdr_len > 20 {
         field opt_len expr(hdr_len - 20) label "Options Length"

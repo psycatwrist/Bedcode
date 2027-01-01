@@ -110,6 +110,7 @@ struct bi_stmt {
     /* For FIELD */
     char name[BI_IDENT_LEN];
     char label[BI_LABEL_LEN];
+    char hint[128];
     bi_field_kind_t ftype;
     bi_fmt_t fmt;
     int has_len_expr;
@@ -387,5 +388,11 @@ int bi_index_lookup(const bedins_engine_t *eng,
                     const char *str_val,
                     size_t *out_file_idx,
                     size_t *out_proto_idx);
+
+/* encode.c */
+int bi_find_proto_by_id(const bedins_engine_t *eng,
+                        uint32_t bedcode_id,
+                        size_t *out_file_idx,
+                        size_t *out_proto_idx);
 
 #endif /* BEDINS_AST_H */

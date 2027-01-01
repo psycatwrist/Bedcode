@@ -6,9 +6,9 @@ protocol Ethernet {
     layer "ETH"
     endian big
 
-    field dst_mac   mac label "Destination MAC"
-    field src_mac   mac label "Source MAC"
-    field ethertype u16 label "EtherType" format hex enum {
+    field dst_mac   mac label "Destination MAC" hint "Target MAC address (ff:ff:ff:ff:ff:ff for broadcast)"
+    field src_mac   mac label "Source MAC" hint "Sender interface MAC address"
+    field ethertype u16 label "EtherType" hint "Next L3 protocol (0x0800 IPv4, 0x0806 ARP, 0x86dd IPv6, 0x888e EAPOL)" format hex enum {
         0x0800: "IPv4",
         0x0806: "ARP",
         0x8100: "802.1Q VLAN",
@@ -18,7 +18,7 @@ protocol Ethernet {
 
     if ethertype == 0x8100 {
         group "802.1Q VLAN" {
-            field tci       u16 label "VLAN TCI" format hex
+            field tci       u16 label "VLAN TCI" hint "3-bit PCP + 1-bit DEI + 12-bit VLAN ID" format hex
             field vlan_id   bits(tci, 0, 12) label "VLAN ID"
             field pcp       bits(tci, 13, 3) label "Priority (PCP)"
             field ethertype u16 label "Inner EtherType" format hex
