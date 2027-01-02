@@ -4,6 +4,41 @@
 #include <stdlib.h>
 #include <string.h>
 
+static size_t radiotap_effective_len(const uint8_t *data, size_t len, const char *link_name) {
+    if (link_name == NULL || strcmp(link_name, "IEEE802_11_RADIO") != 0 || len < 8) {
+        return len;
+    }
+    uint16_t rt_len = (uint16_t)data[2] | ((uint16_t)data[3] << 8);
+    if (rt_len < 8 || rt_len > len) {
+        return len;
+    }
+    uint32_t present0 = (uint32_t)data[4] |
+                        ((uint32_t)data[5] << 8) |
+                        ((uint32_t)data[6] << 16) |
+                        ((uint32_t)data[7] << 24);
+    size_t pos = 8;
+    uint32_t cur = present0;
+    while ((cur & 0x80000000u) != 0 && pos + 4 <= rt_len) {
+        cur = (uint32_t)data[pos] |
+              ((uint32_t)data[pos + 1] << 8) |
+              ((uint32_t)data[pos + 2] << 16) |
+              ((uint32_t)data[pos + 3] << 24);
+        pos += 4;
+    }
+    if (present0 & (1u << 0)) { /* TSFT: 8-byte aligned */
+        size_t rem = pos % 8;
+        if (rem != 0) pos += (8 - rem);
+        pos += 8;
+    }
+    if ((present0 & (1u << 1)) && pos < rt_len) { /* Flags */
+        uint8_t flags = data[pos];
+        if ((flags & 0x10u) != 0 && len >= (size_t)rt_len + 4) {
+            return len - 4; /* Strip trailing 4-byte 802.11 FCS */
+        }
+    }
+    return len;
+}
+
 static bi_rt_node_t *run_root_parse(const bedins_engine_t *engine,
                                     const uint8_t *data,
                                     size_t len,
@@ -12,7 +47,7 @@ static bi_rt_node_t *run_root_parse(const bedins_engine_t *engine,
     memset(ctx, 0, sizeof(*ctx));
     ctx->engine = engine;
     ctx->data = data;
-    ctx->len = len;
+    ctx->len = radiotap_effective_len(data, len, link_name);
     ctx->big_endian = 1;
     snprintf(ctx->highest_proto, sizeof(ctx->highest_proto), "UNKNOWN");
     bi_var_set_str(ctx, "link", (link_name != NULL) ? link_name : "UNKNOWN");
