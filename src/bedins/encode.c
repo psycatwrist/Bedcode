@@ -558,7 +558,8 @@ static int encode_value(const bi_stmt_t *st,
     }
 }
 
-static int encode_block(const bi_block_t *blk,
+static int encode_block(uint32_t proto_id,
+                        const bi_block_t *blk,
                         int big_endian,
                         const bedins_kv_t *kvs,
                         size_t kv_count,
@@ -573,7 +574,7 @@ static int encode_block(const bi_block_t *blk,
             continue;
         }
         if (st->kind == BI_STMT_GROUP) {
-            if (encode_block(&st->group_body, big_endian, kvs, kv_count, out, errbuf, errbuf_size) != 0) {
+            if (encode_block(proto_id, &st->group_body, big_endian, kvs, kv_count, out, errbuf, errbuf_size) != 0) {
                 return -1;
             }
             continue;
@@ -587,8 +588,14 @@ static int encode_block(const bi_block_t *blk,
         }
 
         if (st->is_tlv) {
-            /* Omit empty optional TLVs; emit [tag, len, value...] when populated. */
-            if (val == NULL || val[0] == '\0') continue;
+            /* IEEE 802.11 Probe Request (5020) requires Tag 0 (SSID) even when empty (00 00 = wildcard). */
+            if (val == NULL || val[0] == '\0') {
+                if (proto_id == 5020 && st->tlv_tag == 0) {
+                    uint8_t wildcard_ssid[2] = { 0x00, 0x00 };
+                    bb_push(out, wildcard_ssid, 2);
+                }
+                continue;
+            }
             bbuf_t tmp;
             bb_init(&tmp);
             if (encode_value(st, big_endian, val, &tmp, errbuf, errbuf_size) != 0) {
@@ -655,7 +662,7 @@ int bedins_build_packet(const bedins_engine_t *engine,
         }
     }
 
-    if (encode_block(active_build_block(pr), pr->big_endian, kvs, kv_count, &out, errbuf, errbuf_size) != 0) {
+    if (encode_block(bedcode_id, active_build_block(pr), pr->big_endian, kvs, kv_count, &out, errbuf, errbuf_size) != 0) {
         free(out.data);
         return -1;
     }
