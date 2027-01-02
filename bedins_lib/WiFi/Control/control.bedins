@@ -11,10 +11,10 @@ protocol WiFiRTS {
 
     action "Send CTS Reply" target 5041 swap desc "Grant quiet airtime with a Clear-to-Send frame"
 
-    field duration u16 label "Duration (us)" hint "Microseconds requested to reserve the air"
-    field ra       mac label "Receiver (AP MAC)" hint "Device asked to grant airtime"
-    field ta       mac label "Transmitter MAC" hint "Device requesting airtime"
-    summary "802.11 RTS {ta} -> {ra}"
+    if avail >= 6 {
+        field ta mac label "Transmitter MAC" hint "Device requesting airtime"
+    }
+    summary "802.11 RTS {ta} -> {addr1}"
 }
 
 protocol WiFiCTS {
@@ -28,9 +28,7 @@ protocol WiFiCTS {
 
     action "Send ACK" target 5042 swap desc "Send a 802.11 ACK receipt"
 
-    field duration u16 label "Duration (us)" hint "Microseconds other devices should stay quiet"
-    field ra       mac label "Receiver MAC" hint "Device allowed to transmit now"
-    summary "802.11 CTS -> {ra}"
+    summary "802.11 CTS -> {addr1}"
 }
 
 protocol WiFiACK {
@@ -42,9 +40,7 @@ protocol WiFiACK {
     short "Wi-Fi acknowledgment confirming a frame arrived cleanly"
     long "Radio signals suffer interference and drop packets far more than cables. Every time a Wi-Fi device receives a normal frame intact, it immediately sends this tiny 14-byte ACK back so the sender knows it doesn't have to retransmit."
 
-    field duration u16 label "Duration (us)" hint "Usually 0"
-    field ra       mac label "Receiver MAC" hint "Original sender receiving the receipt"
-    summary "802.11 ACK -> {ra}"
+    summary "802.11 ACK -> {addr1}"
 }
 
 protocol WiFiBlockAck {
@@ -56,8 +52,12 @@ protocol WiFiBlockAck {
     short "Confirms dozens of Wi-Fi frames in one compact receipt"
     long "Instead of pausing to send a separate ACK after every single packet on fast modern Wi-Fi, devices send a burst of frames and receive one BlockAck bitmap marking exactly which ones arrived and which need a resend."
 
-    field duration u16 label "Duration (us)" hint "NAV reservation time"
-    field ra       mac label "Receiver MAC" hint "Sender being acknowledged"
-    field ta       mac label "Transmitter MAC" hint "Receiver sending the summary"
-    summary "802.11 BlockAck {ta} -> {ra}"
+    if avail >= 6 {
+        field ta mac label "Transmitter MAC" hint "Receiver sending the summary"
+    }
+    if avail >= 4 {
+        field ba_ctrl u16 label "BA Control" format hex
+        field ba_ssc  u16 label "BA Starting Sequence" format hex
+    }
+    summary "802.11 BlockAck {ta} -> {addr1}"
 }
