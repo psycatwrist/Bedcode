@@ -1,0 +1,41 @@
+# Linux Netfilter NFLOG & NFQUEUE Headers
+
+protocol NetfilterNFLOG {
+    id 1040
+    when link == "NFLOG"
+    layer "NFLOG"
+    category "Link/Netfilter"
+    endian big
+    short "Linux firewall (iptables/nftables) NFLOG capture header"
+    long "When nftables or iptables logs a packet to an nflog group, the kernel prepends a 4-byte NFLOG header (address family, version, group ID) followed by TLV attributes containing the original IP packet."
+
+    field family u8 label "Address Family" hint "2 = AF_INET (IPv4), 10 = AF_INET6 (IPv6)" enum {
+        2: "AF_INET (IPv4)",
+        10: "AF_INET6 (IPv6)"
+    }
+    field version u8 label "Version" hint "NFLOG header version (0)"
+    field res_id u16 label "NFLOG Group ID" hint "Netfilter log group number"
+    field tlvs rest label "NFLOG TLVs & Packet" hint "Sequence of nflog attributes ending with the logged payload"
+
+    summary "NFLOG family={family} group={res_id}"
+}
+
+protocol NetfilterNFQUEUE {
+    id 1041
+    when link == "NFQUEUE"
+    layer "NFQUEUE"
+    category "Link/Netfilter"
+    endian big
+    short "Linux firewall userspace NFQUEUE packet header"
+    long "Packets diverted by iptables/nftables NFQUEUE rules to userspace inspection daemons carry a Netfilter queue header identifying the address family and queue number."
+
+    field family u8 label "Address Family" hint "2 = AF_INET (IPv4), 10 = AF_INET6 (IPv6)" enum {
+        2: "AF_INET (IPv4)",
+        10: "AF_INET6 (IPv6)"
+    }
+    field version u8 label "Version" hint "NFQUEUE header version (0)"
+    field res_id u16 label "Queue Number" hint "Netfilter queue ID"
+    field tlvs rest label "NFQUEUE TLVs & Packet" hint "Netlink/NFQUEUE attributes and queued packet"
+
+    summary "NFQUEUE family={family} queue={res_id}"
+}

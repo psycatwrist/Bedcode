@@ -1,0 +1,34 @@
+# D-Bus Wire Protocol (System & Session Bus)
+
+protocol DBus {
+    id 1100
+    when link == "DBUS"
+    layer "DBUS"
+    category "Bus/DBus"
+    endian little
+    short "Desktop & system inter-process message bus packet (D-Bus)"
+    long "Linux desktop and system services (NetworkManager, systemd, BlueZ, Upower) talk to each other over D-Bus sockets. Capturing on dbus-system or dbus-session shows every method call, return value, error, and signal passing between local programs."
+
+    field endian_flag u8 label "Endianness Flag" hint "0x6c ('l') = Little-endian, 0x42 ('B') = Big-endian" enum {
+        108: "Little-endian ('l')",
+        66: "Big-endian ('B')"
+    }
+    field msg_type u8 label "Message Type" hint "1=Method Call, 2=Method Return, 3=Error, 4=Signal" enum {
+        1: "METHOD_CALL",
+        2: "METHOD_RETURN",
+        3: "ERROR",
+        4: "SIGNAL"
+    }
+    field flags u8 label "Header Flags" hint "Bitmask controlling reply expectation and auto-start" flags {
+        0: "NO_REPLY_EXPECTED",
+        1: "NO_AUTO_START",
+        2: "ALLOW_INTERACTIVE_AUTHORIZATION"
+    }
+    field version u8 label "Protocol Version" hint "Always 1 in D-Bus specification"
+    field body_len u32 label "Body Length" hint "Length of the message body in bytes"
+    field serial u32 label "Message Serial" hint "Sender-assigned non-zero sequence number"
+    field fields_len u32 label "Header Fields Length" hint "Byte length of the variable header fields array (before 8-byte alignment padding)"
+    field payload rest label "Header Fields & Body" hint "Encoded D-Bus header fields array followed by 8-byte-aligned body"
+
+    summary "D-Bus {msg_type} serial={serial} body={body_len}B"
+}

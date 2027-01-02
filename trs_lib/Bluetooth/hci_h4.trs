@@ -1,0 +1,57 @@
+# Bluetooth HCI H4 (with Direction Pseudoheader) & Linux Bluetooth Monitor
+
+protocol BluetoothHCI {
+    id 1200
+    when link == "BLUETOOTH_HCI_H4_WITH_PHDR"
+    layer "BT-HCI"
+    category "Bluetooth/HCI"
+    endian big
+    short "Bluetooth Host Controller Interface packet (bluetooth0 capture)"
+    long "Captures traffic between the Linux Bluetooth stack (BlueZ) and your Bluetooth radio chip (hci0). Includes a 4-byte direction tag (Sent vs Received) followed by the HCI H4 packet type (Command, ACL Data, SCO Data, or Event) and its payload."
+
+    field direction u32 label "Direction" hint "0 = Host to Controller (Sent), 1 = Controller to Host (Received)" enum {
+        0: "Sent (Host -> Controller)",
+        1: "Received (Controller -> Host)"
+    }
+    field pkt_type u8 label "HCI Packet Type" hint "H4 transport indicator byte" enum {
+        1: "HCI Command (0x01)",
+        2: "ACL Data (0x02)",
+        3: "SCO Data (0x03)",
+        4: "HCI Event (0x04)",
+        5: "ISO Data (0x05)"
+    }
+    field payload rest label "HCI Payload" hint "Opcode/event/handle and parameters for this HCI frame"
+
+    summary "BT-HCI {direction} {pkt_type}"
+}
+
+protocol BluetoothLinuxMonitor {
+    id 1201
+    when link == "BLUETOOTH_LINUX_MONITOR"
+    layer "BT-MON"
+    category "Bluetooth/Monitor"
+    endian little
+    short "Linux kernel BlueZ btmon diagnostic & HCI capture header"
+    long "Used by the 'bluetooth-monitor' capture device (requires root/CAP_NET_ADMIN). Wraps every HCI command, event, ACL/SCO packet, and kernel adapter state change with the adapter index and monitor opcode."
+
+    field adapter_id u16 label "Adapter Index" hint "HCI adapter number (0 = hci0, 0xffff = non-controller)"
+    field opcode u16 label "Monitor Opcode" hint "BlueZ monitor frame type" enum {
+        0: "New Index",
+        1: "Delete Index",
+        2: "HCI Command",
+        3: "HCI Event",
+        4: "ACL TX",
+        5: "ACL RX",
+        6: "SCO TX",
+        7: "SCO RX",
+        8: "Open Index",
+        9: "Close Index",
+        10: "Index Info",
+        11: "Vendor Diagnostic",
+        12: "System Note",
+        13: "User Logging"
+    }
+    field payload rest label "Monitor Payload" hint "Inner HCI or BlueZ diagnostic payload"
+
+    summary "BT-Mon hci{adapter_id} {opcode}"
+}

@@ -1,0 +1,28 @@
+# Linux Cooked Capture v2 (SLL2)
+
+protocol LinuxSLL2 {
+    id 1031
+    when link == "LINUX_SLL2"
+    layer "SLL2"
+    category "Link/LinuxSLL2"
+    endian big
+    short "20-byte synthetic header used by modern Linux 'any' captures"
+    long "Newer libpcap versions use SLL2 (20 bytes) instead of SLLv1 (16 bytes) when capturing on 'any'. It adds the exact kernel interface index (ifindex) so you can tell which NIC received or transmitted each packet."
+
+    field protocol_type u16 label "Protocol" hint "EtherType (0x0800=IPv4, 0x86dd=IPv6, 0x0806=ARP)" format hex
+    field reserved u16 label "Reserved" hint "Must be 0"
+    field iface_index u32 label "Interface Index" hint "Kernel ifindex of the physical/virtual NIC"
+    field arphrd u16 label "ARPHRD Type" hint "1 = Ethernet, 772 = Loopback, 803 = Radiotap"
+    field pkt_type u8 label "Packet Type" hint "0=Unicast to us, 1=Broadcast, 2=Multicast, 4=Outgoing" enum {
+        0: "Unicast to us",
+        1: "Broadcast",
+        2: "Multicast",
+        3: "Other host",
+        4: "Outgoing"
+    }
+    field addr_len u8 label "Address Length" hint "Link address byte length (usually 6)"
+    field addr bytes[8] label "Link Address" hint "First addr_len bytes hold the sender link-layer address"
+
+    next ethertype = protocol_type
+    summary "SLL2 if={iface_index} {pkt_type} proto={protocol_type}"
+}
