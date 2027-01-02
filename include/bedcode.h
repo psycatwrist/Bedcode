@@ -25,7 +25,10 @@ typedef enum bedcode_link {
     BEDCODE_LINK_ETHERNET  = 1,
     BEDCODE_LINK_RAW       = 2,
     BEDCODE_LINK_LINUX_SLL = 3,
-    BEDCODE_LINK_RADIOTAP  = 4
+    BEDCODE_LINK_RADIOTAP  = 4,
+    BEDCODE_LINK_DBUS      = 5,
+    BEDCODE_LINK_BT_HCI    = 6,
+    BEDCODE_LINK_BT_MON    = 7
 } bedcode_link_t;
 
 /**

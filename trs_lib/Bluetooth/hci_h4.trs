@@ -20,9 +20,81 @@ protocol BluetoothHCI {
         4: "HCI Event (0x04)",
         5: "ISO Data (0x05)"
     }
-    field payload rest label "HCI Payload" hint "Opcode/event/handle and parameters for this HCI frame"
+    if pkt_type == 1 {
+        next bt_type = 1
+    }
+    if pkt_type == 2 {
+        next bt_type = 2
+    }
+    if pkt_type == 4 {
+        next bt_type = 4
+    }
 
     summary "BT-HCI {direction} {pkt_type}"
+}
+
+protocol BluetoothHCICommand {
+    id 1202
+    when bt_type == 1
+    layer "BT-CMD"
+    category "Bluetooth/Command"
+    endian little
+    short "Bluetooth HCI Command sent from Host to Controller"
+    long "HCI Commands control your Bluetooth radio: scanning for BLE beacons, resetting the chip, opening connections, or setting advertising payloads. The 16-bit opcode combines OGF (upper 6 bits) and OCF (lower 10 bits)."
+
+    field opcode    u16  label "Opcode (OGF|OCF)" hint "0x0c03=Reset, 0x200c=LE Set Scan Enable, 0x1009=Read BD_ADDR" format hex
+    field param_len u8   label "Parameter Length" hint "Length of command parameters in bytes"
+    field params    rest label "Command Parameters" hint "Opcode-specific parameters"
+
+    summary "BT-CMD opcode={opcode} len={param_len}"
+}
+
+protocol BluetoothHCIEvent {
+    id 1203
+    when bt_type == 4
+    layer "BT-EVT"
+    category "Bluetooth/Event"
+    endian little
+    short "Bluetooth HCI Event returned by Controller to Host"
+    long "The Bluetooth controller notifies the host of completed commands, incoming connections, disconnections, and BLE advertising reports (0x3e LE Meta Event) via HCI Event frames."
+
+    field event_code u8   label "Event Code" hint "0x0e=Command Complete, 0x0f=Command Status, 0x3e=LE Meta Event" format hex enum {
+        1: "Inquiry Complete",
+        2: "Inquiry Result",
+        3: "Connection Complete",
+        5: "Disconnection Complete",
+        14: "Command Complete (0x0e)",
+        15: "Command Status (0x0f)",
+        19: "Num Completed Packets (0x13)",
+        62: "LE Meta Event (0x3e)"
+    }
+    field param_len  u8   label "Parameter Length" hint "Event parameter bytes"
+    field params     rest label "Event Parameters" hint "Event-specific parameters (e.g. LE Advertising Report)"
+
+    summary "BT-EVT {event_code} len={param_len}"
+}
+
+protocol BluetoothHCIACL {
+    id 1204
+    when bt_type == 2
+    layer "BT-ACL"
+    category "Bluetooth/ACL"
+    endian little
+    short "Bluetooth ACL Data & L2CAP / ATT / SMP frame"
+    long "Asynchronous Connection-Less (ACL) frames carry upper-layer Bluetooth protocols: L2CAP signaling, BLE GATT/ATT attribute reads/writes/notifications (CID 0x0004), and SMP pairing (CID 0x0006)."
+
+    field handle_flags u16  label "Handle + PB/BC Flags" hint "Bits 0..11 = Conn Handle, 12..13 = PB, 14..15 = BC" format hex
+    field acl_len      u16  label "ACL Data Length" hint "Total ACL payload length"
+    field l2cap_len    u16  label "L2CAP Length" hint "L2CAP SDU length"
+    field l2cap_cid    u16  label "L2CAP CID" hint "0x0001=Signaling, 0x0004=ATT/GATT, 0x0006=SMP" format hex enum {
+        1: "L2CAP Signaling (0x0001)",
+        4: "ATT / GATT (0x0004)",
+        5: "LE Signaling (0x0005)",
+        6: "SMP Security Manager (0x0006)"
+    }
+    field l2cap_data   rest label "L2CAP / ATT / SMP Payload" hint "Upper-layer Bluetooth PDU bytes"
+
+    summary "BT-ACL cid={l2cap_cid} len={l2cap_len}"
 }
 
 protocol BluetoothLinuxMonitor {

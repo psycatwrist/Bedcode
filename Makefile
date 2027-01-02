@@ -26,6 +26,8 @@ SRCS := src/core/format.c \
         src/l2/ethernet.c \
         src/l2/linux_sll.c \
         src/l2/arp.c \
+        src/bus/dbus.c \
+        src/bt/bluetooth.c \
         src/wifi/radiotap.c \
         src/wifi/ieee80211_ies.c \
         src/wifi/ieee80211.c \

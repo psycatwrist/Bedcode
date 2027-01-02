@@ -63,6 +63,15 @@ int bedcode_decode(const uint8_t *data,
         case BEDCODE_LINK_RADIOTAP:
             bedcode_decode_radiotap(data, len, out);
             break;
+        case BEDCODE_LINK_DBUS:
+            bedcode_decode_dbus(data, len, out);
+            break;
+        case BEDCODE_LINK_BT_HCI:
+            bedcode_decode_bt_hci(data, len, out);
+            break;
+        case BEDCODE_LINK_BT_MON:
+            bedcode_decode_bt_mon(data, len, out);
+            break;
         case BEDCODE_LINK_RAW:
             if (len >= 1) {
                 uint8_t version = (uint8_t)(data[0] >> 4);

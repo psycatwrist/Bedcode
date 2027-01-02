@@ -54,6 +54,11 @@ void bedcode_format_ascii_safe(const uint8_t *bytes, size_t n, char *buf, size_t
 const char *bedcode_ethertype_name(uint16_t ethertype);
 void bedcode_decode_ethernet(const uint8_t *data, size_t len, bedcode_packet_t *out);
 void bedcode_decode_linux_sll(const uint8_t *data, size_t len, bedcode_packet_t *out);
+
+/* bus/ & bt/ */
+void bedcode_decode_dbus(const uint8_t *data, size_t len, bedcode_packet_t *out);
+void bedcode_decode_bt_hci(const uint8_t *data, size_t len, bedcode_packet_t *out);
+void bedcode_decode_bt_mon(const uint8_t *data, size_t len, bedcode_packet_t *out);
 void bedcode_decode_arp(const uint8_t *data, size_t len, size_t offset, bedcode_packet_t *out);
 void bedcode_dispatch_ethertype(uint16_t ethertype,
                                 const uint8_t *data,

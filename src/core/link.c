@@ -18,5 +18,14 @@ bedcode_link_t bedcode_link_from_name(const char *datalink_name) {
     if (strcmp(datalink_name, "IEEE802_11_RADIO") == 0) {
         return BEDCODE_LINK_RADIOTAP;
     }
+    if (strcmp(datalink_name, "DBUS") == 0) {
+        return BEDCODE_LINK_DBUS;
+    }
+    if (strcmp(datalink_name, "BLUETOOTH_HCI_H4_WITH_PHDR") == 0) {
+        return BEDCODE_LINK_BT_HCI;
+    }
+    if (strcmp(datalink_name, "BLUETOOTH_LINUX_MONITOR") == 0) {
+        return BEDCODE_LINK_BT_MON;
+    }
     return BEDCODE_LINK_UNKNOWN;
 }
