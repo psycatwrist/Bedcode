@@ -9,9 +9,9 @@ extern "C" {
 #endif
 
 /**
- * Opaque handle for the declarative .bedins packet dissector engine.
+ * Opaque handle for the declarative .trs packet dissector engine.
  *
- * Load one or more .bedins files or directories (each file may define
+ * Load one or more .trs files or directories (each file may define
  * multiple `protocol` schemes). The engine builds an internal dispatch index
  * from each protocol's `when` conditions so packets only evaluate matching
  * schemes instead of scanning every file.
@@ -19,7 +19,7 @@ extern "C" {
 typedef struct bedins_engine bedins_engine_t;
 
 /**
- * Creates an empty .bedins engine. Release with bedins_destroy().
+ * Creates an empty .trs engine. Release with bedins_destroy().
  */
 bedins_engine_t *bedins_create(void);
 
@@ -29,9 +29,9 @@ bedins_engine_t *bedins_create(void);
 void bedins_destroy(bedins_engine_t *engine);
 
 /**
- * Sets the base directory where `.bedins` `download`/`fetch` directives save
+ * Sets the base directory where `.trs` `download`/`fetch` directives save
  * downloaded files. Defaults to the directory containing the loaded manifest
- * file (or `bedins_lib` if loading a directory).
+ * file (or `trs_lib` if loading a directory).
  */
 int bedins_set_base_dir(bedins_engine_t *engine, const char *dir_path);
 
@@ -42,12 +42,12 @@ int bedins_set_base_dir(bedins_engine_t *engine, const char *dir_path);
 void bedins_set_fetch_enabled(bedins_engine_t *engine, int enabled);
 
 /**
- * Returns the number of remote `.bedins` files downloaded during this session.
+ * Returns the number of remote `.trs` files downloaded during this session.
  */
 size_t bedins_fetched_count(const bedins_engine_t *engine);
 
 /**
- * Loads and indexes a single .bedins instruction file.
+ * Loads and indexes a single .trs instruction file.
  * Executes any top-level `download`/`fetch` directives (if enabled), saving
  * files under the base directory and syncing them into the engine.
  * Returns 0 on success, or -1 on error (details in `errbuf`).
@@ -58,7 +58,7 @@ int bedins_add_file(bedins_engine_t *engine,
                     size_t errbuf_size);
 
 /**
- * Scans `dir_path` for all `*.bedins` files and loads/indexes each one.
+ * Scans `dir_path` for all `*.trs` files and loads/indexes each one.
  * Returns the number of files loaded (>= 0), or -1 on error.
  */
 int bedins_add_dir(bedins_engine_t *engine,
@@ -74,7 +74,7 @@ int bedins_add_dir(bedins_engine_t *engine,
 size_t bedins_index_count(const bedins_engine_t *engine);
 
 /**
- * Returns the number of distinct .bedins files currently registered.
+ * Returns the number of distinct .trs files currently registered.
  */
 size_t bedins_file_count(const bedins_engine_t *engine);
 
@@ -132,7 +132,7 @@ int bedins_parse_packet(const bedins_engine_t *engine,
                         bedins_parsed_t *out);
 
 /**
- * Parses raw packet bytes using the indexed .bedins rules and returns a
+ * Parses raw packet bytes using the indexed .trs rules and returns a
  * heap-allocated nested JSON document describing the full protocol hierarchy.
  *
  * Caller must free `*out_json` with free().
@@ -148,7 +148,7 @@ int bedins_parse_to_json(const bedins_engine_t *engine,
 
 /**
  * Key/value field input used by bedins_build_packet() to synthesize raw bytes
- * from any loaded .bedins protocol definition.
+ * from any loaded .trs protocol definition.
  */
 typedef struct bedins_kv {
     const char *key;
@@ -156,7 +156,7 @@ typedef struct bedins_kv {
 } bedins_kv_t;
 
 /**
- * Returns a heap-allocated JSON list of all loaded .bedins protocols that have
+ * Returns a heap-allocated JSON list of all loaded .trs protocols that have
  * a non-zero numeric `bedcode_id`, suitable for packet-builder pickers.
  * Caller must free `*out_json`.
  */
@@ -177,7 +177,7 @@ int bedins_schema_json(const bedins_engine_t *engine,
                        size_t errbuf_size);
 
 /**
- * Synthesizes a ready-to-send raw packet byte buffer from the .bedins schema
+ * Synthesizes a ready-to-send raw packet byte buffer from the .trs schema
  * identified by `bedcode_id` and caller-supplied `kvs[]` field values.
  *
  * Honors the protocol's declared `endian big|little` order and encodes

@@ -1,0 +1,131 @@
+# IEEE 802.11 Probe Request & Probe Response (subtypes 4 & 5)
+
+protocol WiFiProbeReq {
+    id 5020
+    when wifi_fc == 0x0040
+    layer "PROBE_REQ"
+    category "WiFi/Management"
+    endian little
+    short "Client shouting 'Is my saved Wi-Fi network nearby?'"
+    long "When your phone isn't connected, it actively broadcasts Probe Requests asking nearby routers to reply so it can reconnect quickly as soon as you walk into range."
+
+    action "Send Probe Response" target 5021 swap clear "addr2,addr3" desc "Reply to this scanning client with a Probe Response (fill your AP MAC/BSSID)"
+    action "Send Deauth Frame" target 5031 swap clear "addr2,addr3,reason_code" desc "Send a Deauth targeting this client MAC"
+
+    builder {
+        field rt_version u8  label "Radiotap Version" section "1. Radiotap Header" default "0"
+        field rt_pad     u8  label "Radiotap Padding" section "1. Radiotap Header" default "0"
+        field rt_len     u16 label "Radiotap Length"  section "1. Radiotap Header" default "8"
+        field rt_present u32 label "Radiotap Present" section "1. Radiotap Header" default "0x00000000" format hex
+
+        field fc         u16 label "Frame Control"    section "2. 802.11 Header" default "0x0040" format hex
+        field duration   u16 label "Duration (us)"    section "2. 802.11 Header" default "0"
+        field addr1      mac label "Destination MAC"  section "2. 802.11 Header" default "ff:ff:ff:ff:ff:ff" hint "Broadcast to all nearby APs"
+        field addr2      mac label "Client MAC"       section "2. 802.11 Header" default "02:ca:fe:ba:be:01" hint "Device doing the scan"
+        field addr3      mac label "BSSID"            section "2. 802.11 Header" default "ff:ff:ff:ff:ff:ff" hint "Wildcard for general scan"
+        field seq_ctrl   u16 label "Sequence Control" section "2. 802.11 Header" default "0"
+
+        tlv 0 ssid  ascii label "Target SSID"     section "3. Probe IEs (TLV)" hint "Leave blank for wildcard scan, or type a network name"
+        tlv 1 rates bytes label "Supported Rates" section "3. Probe IEs (TLV)" default "82848b96" hint "Basic 2.4 GHz speeds supported by client"
+    }
+
+    group "Information Elements" {
+        while avail >= 2 {
+            field ie_tag u8 label "IE Tag" enum {
+                0: "SSID",
+                1: "Supported Rates",
+                3: "DS Parameter Set (Channel)",
+                45: "HT Capabilities",
+                50: "Extended Supported Rates",
+                191: "VHT Capabilities",
+                221: "Vendor Specific"
+            }
+            field ie_len u8 label "IE Length"
+            if ie_len > 0 {
+                if ie_tag == 0 {
+                    field ssid ascii[ie_len] label "Target SSID"
+                } else {
+                    field ie_data bytes[ie_len] label "Data"
+                }
+            }
+        }
+    }
+
+    summary "Probe Request -> {ssid}"
+}
+
+protocol WiFiProbeResp {
+    id 5021
+    when wifi_fc == 0x0050
+    layer "PROBE_RESP"
+    category "WiFi/Management"
+    endian little
+    short "Router's direct reply to a device's Probe Request"
+    long "Whenever an access point hears a Probe Request matching its network (or a wildcard scan), it sends a Probe Response carrying the same SSID, channel, and security info as a Beacon."
+
+    action "Send Probe Request" target 5020 swap clear "addr2" desc "Send a follow-up Probe Request to this AP"
+    action "Clone as Beacon" target 5010 set "addr1=ff:ff:ff:ff:ff:ff" desc "Broadcast this AP's Probe Response as a Beacon"
+    action "Send Deauth Frame" target 5031 swap clear "reason_code" desc "Craft a Deauthentication frame for this session"
+
+    builder {
+        field rt_version      u8  label "Radiotap Version" section "1. Radiotap Header" default "0"
+        field rt_pad          u8  label "Radiotap Padding" section "1. Radiotap Header" default "0"
+        field rt_len          u16 label "Radiotap Length"  section "1. Radiotap Header" default "8"
+        field rt_present      u32 label "Radiotap Present" section "1. Radiotap Header" default "0x00000000" format hex
+        field fc              u16 label "Frame Control"    section "2. 802.11 Header" default "0x0050" format hex
+        field duration        u16 label "Duration (us)"    section "2. 802.11 Header" default "314"
+        field addr1           mac label "Client MAC (DA)"  section "2. 802.11 Header" default "ff:ff:ff:ff:ff:ff" hint "Client that sent the Probe Request"
+        field addr2           mac label "AP Transmitter"   section "2. 802.11 Header" default "02:de:ad:be:ef:01" hint "AP radio MAC"
+        field addr3           mac label "BSSID (AP MAC)"   section "2. 802.11 Header" default "02:de:ad:be:ef:01" hint "Access Point BSSID"
+        field seq_ctrl        u16 label "Sequence Control" section "2. 802.11 Header" default "0"
+        field timestamp       u64 label "Timestamp (TSFT)" section "3. Probe Response" default "0" format hex
+        field beacon_interval u16 label "Beacon Interval"  section "3. Probe Response" default "100"
+        field capabilities    u16 label "Capabilities"     section "3. Probe Response" default "0x0401" format hex flags {
+            0x0001: "ESS" "Infrastructure AP network",
+            0x0010: "Privacy" "Requires password / encryption",
+            0x0020: "Short Preamble" "2.4 GHz short preamble",
+            0x0400: "Short Slot Time" "Fast 9 us slot timing"
+        }
+        tlv 0  ssid    ascii label "SSID (Network Name)" section "4. Information Elements (TLV)" default "Readwire_Lab"
+        tlv 1  rates   bytes label "Supported Rates"     section "4. Information Elements (TLV)" default "82848b96"
+        tlv 3  channel u8    label "Wi-Fi Channel"       section "4. Information Elements (TLV)" default "6"
+        tlv 48 rsn     bytes label "Security IE / RSN"   section "4. Information Elements (TLV)" hint "Leave blank for Open, or WPA2-PSK hex"
+    }
+
+    field timestamp       u64 label "Timestamp (TSFT)" format hex
+    field beacon_interval u16 label "Beacon Interval (TU)"
+    field capabilities    u16 label "Capabilities" format hex
+
+    group "Information Elements" {
+        while avail >= 2 {
+            field ie_tag u8 label "IE Tag" enum {
+                0: "SSID",
+                1: "Supported Rates",
+                3: "DS Parameter Set (Channel)",
+                7: "Country",
+                45: "HT Capabilities",
+                48: "RSN (WPA2/WPA3)",
+                50: "Extended Supported Rates",
+                221: "Vendor Specific"
+            }
+            field ie_len u8 label "IE Length"
+            if ie_len > 0 {
+                if ie_tag == 0 {
+                    field ssid ascii[ie_len] label "SSID"
+                } else {
+                    if ie_tag == 3 {
+                        if ie_len == 1 {
+                            field ds_channel u8 label "Channel"
+                        } else {
+                            field ie_data bytes[ie_len] label "Data"
+                        }
+                    } else {
+                        field ie_data bytes[ie_len] label "Data"
+                    }
+                }
+            }
+        }
+    }
+
+    summary "Probe Response: {ssid} (ch {ds_channel})"
+}

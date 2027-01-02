@@ -1,6 +1,6 @@
-# 04 — `.bedins` Language Guide
+# 04 — `.trs` Language Guide
 
-`.bedins` is Bedcode's human-readable language for describing packet layouts, dispatch conditions, numeric `bedcode-id`s, and remote library manifests — with zero C recompilation.
+`.trs` is Trail's human-readable language for describing packet layouts, dispatch conditions, numeric `bedcode-id`s, and remote library manifests — with zero C recompilation.
 
 ---
 
@@ -64,8 +64,8 @@ protocol MyProto {
 
 > **Offset semantics:** `bytes[off, len]` and `ascii[off, len]` are always **relative to the current parse offset** (`ctx->offset`).
 > - If no `link` rule matches, scanning runs at byte `0` of the raw frame.
-> - Inside `tcp.bedins`, `next bytes = 0` scans from the start of the TCP payload.
-> - Inside `udp.bedins`, if `dst_port` and `src_port` miss, it scans from the start of the UDP payload.
+> - Inside `tcp.trs`, `next bytes = 0` scans from the start of the TCP payload.
+> - Inside `udp.trs`, if `dst_port` and `src_port` miss, it scans from the start of the UDP payload.
 > - If a `link` rule matches first (e.g. `EN10MB`), byte rules run only once a parent hits `next bytes = 0` (or the `next port` fallback).
 
 ---
@@ -105,10 +105,10 @@ Optional modifiers: `label "..."`, `format hex|dec|bin|ascii`, `enum { k: "v", .
 ## Remote Download, Save & Sync Directives
 
 ```text
-download "https://example.com/lib/ftp.bedins" save "IP/TCP/FTP/ftp.bedins" sync
-fetch    "https://example.com/lib/ssh.bedins" to   "IP/TCP/SSH/ssh.bedins"
-download "https://example.com/opt.bedins"     save "Custom/opt.bedins"     nosync
+download "https://example.com/lib/ftp.trs" save "IP/TCP/FTP/ftp.trs" sync
+fetch    "https://example.com/lib/ssh.trs" to   "IP/TCP/SSH/ssh.trs"
+download "https://example.com/opt.trs"     save "Custom/opt.trs"     nosync
 ```
 
 - `download`/`fetch` and `save`/`to` are synonyms. `sync` is default; `nosync` saves only.
-- **Security guards:** only `http://` / `https://` URLs (`curl --proto =http,https`), relative `*.bedins` paths only (no `/`, `\`, or `..`), `fork()` + `execvp()` (no shell), 30s timeout, 4 MB cap, atomic temp-file rename, max nested depth `4`.
+- **Security guards:** only `http://` / `https://` URLs (`curl --proto =http,https`), relative `*.trs` paths only (no `/`, `\`, or `..`), `fork()` + `execvp()` (no shell), 30s timeout, 4 MB cap, atomic temp-file rename, max nested depth `4`.

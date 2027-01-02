@@ -1,5 +1,5 @@
 /*
- * build_packet.c — Synthesizes raw wire-format packets from .bedins protocols.
+ * build_packet.c — Synthesizes raw wire-format packets from .trs protocols.
  *
  * Looks up a protocol by numeric `bedcode_id`, walks its `builder { ... }`
  * (or body) statements, encodes fields and TLVs, and supports optional

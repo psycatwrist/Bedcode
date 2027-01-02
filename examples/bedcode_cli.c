@@ -56,18 +56,18 @@ static int load_path(bedins_engine_t *eng, const char *path, char *errbuf, size_
 }
 
 static void print_usage(const char *prog) {
-    printf("bedcode — Declarative .bedins Packet Dissector CLI\n\n"
+    printf("bedcode — Declarative .trs Packet Dissector CLI\n\n"
            "Usage:\n"
            "  %s index <path...> [--dir DIR] [--no-fetch]     Load & display dispatch index table\n"
-           "  %s validate <path...> [--no-fetch]              Validate .bedins files/directories\n"
-           "  %s sync <manifest.bedins...> [--dir DIR]        Execute download/save/sync directives\n"
+           "  %s validate <path...> [--no-fetch]              Validate .trs files/directories\n"
+           "  %s sync <manifest.trs...> [--dir DIR]        Execute download/save/sync directives\n"
            "  %s parse <hex> --rules <path...> [--link NAME]  Decode hex packet to nested JSON\n"
            "\n"
            "Examples:\n"
-           "  %s index bedins_lib\n"
-           "  %s validate bedins_lib custom.bedins\n"
-           "  %s sync manifest.bedins --dir bedins_lib\n"
-           "  %s parse 0000000000001111111111110806... --rules bedins_lib --link EN10MB\n",
+           "  %s index trs_lib\n"
+           "  %s validate trs_lib custom.trs\n"
+           "  %s sync manifest.trs --dir trs_lib\n"
+           "  %s parse 0000000000001111111111110806... --rules trs_lib --link EN10MB\n",
            prog, prog, prog, prog, prog, prog, prog, prog);
 }
 
@@ -88,12 +88,12 @@ int main(int argc, char **argv) {
 
     if (strcmp(cmd, "index") == 0 || strcmp(cmd, "validate") == 0 || strcmp(cmd, "sync") == 0) {
         if (argc < 3) {
-            fprintf(stderr, "Error: specify at least one .bedins file or directory.\n");
+            fprintf(stderr, "Error: specify at least one .trs file or directory.\n");
             bedins_destroy(eng);
             return 1;
         }
         if (strcmp(cmd, "sync") == 0) {
-            bedins_set_base_dir(eng, "bedins_lib");
+            bedins_set_base_dir(eng, "trs_lib");
         }
         /* First pass: apply option flags regardless of argument order. */
         for (int i = 2; i < argc; i++) {
@@ -133,7 +133,7 @@ int main(int argc, char **argv) {
                 printf("  [%2zu] id=%-4u %-26s -> %-10s (%s)\n", i, (unsigned)bid, cond, proto, file);
             }
         } else {
-            printf("All .bedins files are valid.\n");
+            printf("All .trs files are valid.\n");
         }
         bedins_destroy(eng);
         return 0;
@@ -174,9 +174,9 @@ int main(int argc, char **argv) {
         }
 
         if (rules_loaded == 0) {
-            int n = load_path(eng, "bedins_lib", errbuf, sizeof(errbuf));
+            int n = load_path(eng, "trs_lib", errbuf, sizeof(errbuf));
             if (n < 0) {
-                fprintf(stderr, "Error: no --rules given and default 'bedins_lib' failed: %s\n", errbuf);
+                fprintf(stderr, "Error: no --rules given and default 'trs_lib' failed: %s\n", errbuf);
                 bedins_destroy(eng);
                 return 1;
             }

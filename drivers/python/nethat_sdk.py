@@ -1,4 +1,4 @@
-"""Standalone Python driver for the NetHat HTTP/SSE Platform API.
+"""Standalone Python driver for the Readwire HTTP/SSE Platform API.
 
 Works inside the Alpine Linux Terminal and from any external Python script.
 """
@@ -30,7 +30,7 @@ def stop_capture(base_url=None): return _req("POST", "/api/capture/stop", {}, ba
 def apply_filter(bpf, base_url=None): return _req("POST", "/api/capture/filter", {"filter": bpf}, base_url=base_url)
 def clear_packets(base_url=None): return _req("POST", "/api/capture/clear", {}, base_url=base_url)
 
-# Rules & .bedins Schemas
+# Rules & .trs Schemas
 def bedins(base_url=None): return _req("GET", "/api/bedins", base_url=base_url)
 def inject_schemas(base_url=None): return _req("GET", "/api/inject/schemas", base_url=base_url)
 def inject_schema(bedcode_id, base_url=None): return _req("GET", f"/api/inject/schema?id={bedcode_id}", base_url=base_url)

@@ -217,7 +217,7 @@ static int add_dir_recursive(bedins_engine_t *engine,
         }
 
         size_t nlen = strlen(name);
-        if (nlen <= 7 || strcmp(name + nlen - 7, ".bedins") != 0) {
+        if (nlen <= 4 || strcmp(name + nlen - 4, ".trs") != 0) {
             continue;
         }
         if (bedins_add_file(engine, full, errbuf, errbuf_size) != 0) {

@@ -62,8 +62,8 @@ int bi_parse_file(const char *path, bi_file_t *out_file, char *errbuf, size_t er
 
     while (ps.cur.kind != TOK_EOF && ps.cur.kind != TOK_ERR) {
         /* Top-level remote directive:
-           download "https://..." save "IP/TCP/FTP/ftp.bedins" [sync|nosync]
-           fetch    "https://..." to   "IP/TCP/SSH/ssh.bedins" [sync|nosync] */
+           download "https://..." save "IP/TCP/FTP/ftp.trs" [sync|nosync]
+           fetch    "https://..." to   "IP/TCP/SSH/ssh.trs" [sync|nosync] */
         if (ps.cur.kind == TOK_IDENT &&
             (strcmp(ps.cur.text, "download") == 0 || strcmp(ps.cur.text, "fetch") == 0)) {
             bi_fetch_t fe;
@@ -88,7 +88,7 @@ int bi_parse_file(const char *path, bi_file_t *out_file, char *errbuf, size_t er
             }
             bi_advance(&ps);
 
-            if (bi_expect(&ps, TOK_STRING, "destination relative .bedins path") != 0) {
+            if (bi_expect(&ps, TOK_STRING, "destination relative .trs path") != 0) {
                 bi_free_file(out_file);
                 free(src);
                 return -1;

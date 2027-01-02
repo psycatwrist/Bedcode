@@ -5,7 +5,7 @@
 
 /*
  * Internal byte-buffer and field-encoding helpers shared across the modular
- * .bedins encoder/schema subsystems:
+ * .trs encoder/schema subsystems:
  *   - encode_value.c : primitive/address/hex/ASCII field encoders
  *   - schema_json.c  : JSON schema & action metadata exporter
  *   - build_packet.c : packet synthesis from builder blocks & TLVs

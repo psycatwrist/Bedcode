@@ -1,4 +1,4 @@
-/** Driver for .bedins rules library & dispatch index. */
+/** Driver for .trs rules library & dispatch index. */
 
 export function createRulesDriver(http) {
   return {

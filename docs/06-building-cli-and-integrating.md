@@ -1,4 +1,4 @@
-# 06 — Building, CLI & Integrating Bedcode
+# 06 — Building, CLI & Integrating Trail
 
 ---
 
@@ -14,7 +14,7 @@ Run inside `bedcode/`:
 | `make cli` | Builds `bin/bedcode` |
 | `make examples` | Builds `bin/bedins_cli` and `bin/decode_raw` |
 | `make test` | Runs `bin/test_bedcode` and `bin/test_bedins` |
-| `sudo make install` | Installs headers, static/shared libs, `bedcode` CLI, `bedins_lib/`, and `bedcode.pc` |
+| `sudo make install` | Installs headers, static/shared libs, `bedcode` CLI, `trs_lib/`, and `bedcode.pc` |
 | `sudo make uninstall` | Removes all installed files |
 | `make clean` | Deletes `build/` and `bin/` |
 
@@ -24,17 +24,17 @@ Run inside `bedcode/`:
 
 ```bash
 # Display compiled dispatch index table & bedcode-ids
-./bin/bedcode index bedins_lib
+./bin/bedcode index trs_lib
 
-# Syntax-check .bedins files and download URL/path guards without downloading
-./bin/bedcode validate bedins_lib --no-fetch
+# Syntax-check .trs files and download URL/path guards without downloading
+./bin/bedcode validate trs_lib --no-fetch
 
 # Execute download/fetch/save/sync directives from a bootstrap manifest
-./bin/bedcode sync manifest.bedins --dir bedins_lib
+./bin/bedcode sync manifest.trs --dir trs_lib
 
 # Decode raw hex packet into nested JSON
-./bin/bedcode parse <hex_bytes> --rules bedins_lib --link EN10MB
-./bin/bedcode parse <hex_bytes> --rules bedins_lib --link IEEE802_11_RADIO
+./bin/bedcode parse <hex_bytes> --rules trs_lib --link EN10MB
+./bin/bedcode parse <hex_bytes> --rules trs_lib --link IEEE802_11_RADIO
 ```
 
 *(Flags `--dir DIR` and `--no-fetch` work before or after positional paths.)*
@@ -43,7 +43,7 @@ Run inside `bedcode/`:
 
 ## Integrating With Bedrock (Independent 3rd Bridge Module)
 
-Neither Bedrock nor Bedcode depends on the other. In your app, link **both** and connect them in one small bridge file:
+Neither Bedrock nor Trail depends on the other. In your app, link **both** and connect them in one small bridge file:
 
 ```c
 #include "bedrock.h"
@@ -66,7 +66,7 @@ static void on_packet(const bedrock_packet_t *raw, void *user) {
     bedcode_decode(raw->data, raw->captured_len,
                    bedcode_link_from_name(ctx->link_name), &c_pkt);
 
-    /* 2. Declarative .bedins nested JSON + bedcode-id */
+    /* 2. Declarative .trs nested JSON + bedcode-id */
     char *json = NULL;
     if (bedins_parse_to_json(ctx->rules, raw->data, raw->captured_len,
                              ctx->link_name, &json, NULL, 0) == 0) {
@@ -78,7 +78,7 @@ static void on_packet(const bedrock_packet_t *raw, void *user) {
 int main(void) {
     char err[BEDROCK_ERRBUF_SIZE];
     bedins_engine_t *rules = bedins_create();
-    bedins_add_dir(rules, "bedins_lib", err, sizeof(err));
+    bedins_add_dir(rules, "trs_lib", err, sizeof(err));
 
     bedrock_session_t *s = NULL;
     if (bedrock_open_file("sample.pcap", &s, err, sizeof(err)) != BEDROCK_OK) {

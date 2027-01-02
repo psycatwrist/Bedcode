@@ -7,7 +7,7 @@
 
 static void test_index_and_multi_scheme_files(bedins_engine_t *eng) {
     char errbuf[256];
-    int loaded = bedins_add_dir(eng, "bedins_lib", errbuf, sizeof(errbuf));
+    int loaded = bedins_add_dir(eng, "trs_lib", errbuf, sizeof(errbuf));
     if (loaded < 0) {
         fprintf(stderr, "bedins_add_dir failed: %s\n", errbuf);
         assert(0);
@@ -16,7 +16,7 @@ static void test_index_and_multi_scheme_files(bedins_engine_t *eng) {
     assert(bedins_file_count(eng) == (size_t)loaded);
     assert(bedins_index_count(eng) >= 14);
 
-    printf("[PASS] recursively loaded %d .bedins files -> %zu index entries:\n",
+    printf("[PASS] recursively loaded %d .trs files -> %zu index entries:\n",
            loaded, bedins_index_count(eng));
     for (size_t i = 0; i < bedins_index_count(eng); i++) {
         char cond[96], proto[48], file[256];
@@ -75,7 +75,7 @@ static void test_byte_and_ascii_conditions(bedins_engine_t *eng) {
     free(json);
 
     /* 4. Custom hex-string rule loaded from temp file */
-    const char *custom_path = "build/custom_magic.bedins";
+    const char *custom_path = "build/custom_magic.trs";
     FILE *fp = fopen(custom_path, "wb");
     assert(fp != NULL);
     fputs("protocol CustomMagic {\n"
@@ -142,7 +142,7 @@ static void test_eapol_and_arp_and_vlan(bedins_engine_t *eng) {
 }
 
 static void test_syntax_error_reporting(void) {
-    const char *bad_path = "build/bad_test.bedins";
+    const char *bad_path = "build/bad_test.trs";
     FILE *fp = fopen(bad_path, "wb");
     assert(fp != NULL);
     fputs("protocol Broken {\n  field x bogus_type\n}\n", fp);
@@ -159,12 +159,12 @@ static void test_syntax_error_reporting(void) {
 
 static void test_fetch_directive_validation(void) {
     char errbuf[256];
-    const char *p = "build/test_fetch_val.bedins";
+    const char *p = "build/test_fetch_val.trs";
 
     /* 1. Reject path traversal */
     FILE *fp = fopen(p, "wb");
     assert(fp != NULL);
-    fputs("download \"https://example.com/a.bedins\" save \"../evil.bedins\" sync\n", fp);
+    fputs("download \"https://example.com/a.trs\" save \"../evil.trs\" sync\n", fp);
     fclose(fp);
     bedins_engine_t *eng = bedins_create();
     bedins_set_fetch_enabled(eng, 0);
@@ -175,7 +175,7 @@ static void test_fetch_directive_validation(void) {
     /* 2. Reject non-HTTP(S) URL */
     fp = fopen(p, "wb");
     assert(fp != NULL);
-    fputs("fetch \"file:///etc/passwd\" to \"IP/TCP/FTP/ftp.bedins\"\n", fp);
+    fputs("fetch \"file:///etc/passwd\" to \"IP/TCP/FTP/ftp.trs\"\n", fp);
     fclose(fp);
     eng = bedins_create();
     bedins_set_fetch_enabled(eng, 0);
@@ -186,7 +186,7 @@ static void test_fetch_directive_validation(void) {
     /* 3. Reject absolute destination path */
     fp = fopen(p, "wb");
     assert(fp != NULL);
-    fputs("download \"https://example.com/a.bedins\" save \"/tmp/a.bedins\"\n", fp);
+    fputs("download \"https://example.com/a.trs\" save \"/tmp/a.trs\"\n", fp);
     fclose(fp);
     eng = bedins_create();
     bedins_set_fetch_enabled(eng, 0);
@@ -197,8 +197,8 @@ static void test_fetch_directive_validation(void) {
     /* 4. Accept valid download/fetch syntax when fetch execution is disabled */
     fp = fopen(p, "wb");
     assert(fp != NULL);
-    fputs("download \"https://example.com/ftp.bedins\" save \"IP/TCP/FTP/ftp.bedins\" sync\n"
-          "fetch \"http://127.0.0.1:8080/opt.bedins\" to \"IP/UDP/opt.bedins\" nosync\n", fp);
+    fputs("download \"https://example.com/ftp.trs\" save \"IP/TCP/FTP/ftp.trs\" sync\n"
+          "fetch \"http://127.0.0.1:8080/opt.trs\" to \"IP/UDP/opt.trs\" nosync\n", fp);
     fclose(fp);
     eng = bedins_create();
     bedins_set_fetch_enabled(eng, 0);
@@ -221,6 +221,6 @@ int main(void) {
     test_fetch_directive_validation();
 
     bedins_destroy(eng);
-    printf("All .bedins engine tests passed!\n");
+    printf("All .trs engine tests passed!\n");
     return 0;
 }

@@ -1,5 +1,5 @@
 /*
- * schema_json.c — Exports loaded .bedins protocol schemas, field metadata,
+ * schema_json.c — Exports loaded .trs protocol schemas, field metadata,
  * enums/flags descriptions, and paired packet actions as JSON.
  */
 #include "encode_internal.h"
@@ -26,7 +26,7 @@ static void derive_category(const bi_protocol_t *pr, const char *path, char *out
         snprintf(out, out_sz, "%s", pr->category);
         return;
     }
-    const char *marker = "bedins_lib/";
+    const char *marker = "trs_lib/";
     const char *p = (path != NULL) ? strstr(path, marker) : NULL;
     if (p != NULL) {
         p += strlen(marker);

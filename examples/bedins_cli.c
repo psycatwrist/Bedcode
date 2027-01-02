@@ -5,7 +5,7 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
-    const char *dir = (argc > 1) ? argv[1] : "bedins_lib";
+    const char *dir = (argc > 1) ? argv[1] : "trs_lib";
     char errbuf[256];
 
     bedins_engine_t *eng = bedins_create();
@@ -21,7 +21,7 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    printf("Loaded %d .bedins file(s), %zu index entry/entries:\n",
+    printf("Loaded %d .trs file(s), %zu index entry/entries:\n",
            loaded, bedins_index_count(eng));
     for (size_t i = 0; i < bedins_index_count(eng); i++) {
         char cond[64], proto[48], file[128];

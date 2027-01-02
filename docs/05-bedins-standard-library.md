@@ -1,41 +1,41 @@
-# 05 — `.bedins` Standard Library (`bedins_lib/`)
+# 05 — `.trs` Standard Library (`trs_lib/`)
 
-Bedcode ships with **22 structured `.bedins` files** compiling into **39 dispatch index rules**, organized as a nested protocol hierarchy matching encapsulation.
+Trail ships with **22 structured `.trs` files** compiling into **39 dispatch index rules**, organized as a nested protocol hierarchy matching encapsulation.
 
 ---
 
 ## Nested Directory Layout
 
 ```text
-bedins_lib/
+trs_lib/
 ├── Ethernet/
-│   ├── ethernet.bedins              # 1000 — Ethernet II + 802.1Q VLAN
-│   ├── ARP/arp.bedins               # 1010 — ARP
-│   └── EAPOL/eapol.bedins           # 4000 — 802.1X / EAPOL & WPA 4-Way Handshake
+│   ├── ethernet.trs              # 1000 — Ethernet II + 802.1Q VLAN
+│   ├── ARP/arp.trs               # 1010 — ARP
+│   └── EAPOL/eapol.trs           # 4000 — 802.1X / EAPOL & WPA 4-Way Handshake
 ├── WiFi/
-│   ├── Radiotap/radiotap.bedins     # 5000 — Radiotap + 802.11 header + chaining
-│   ├── Beacon/beacon.bedins         # 5010 — 802.11 Beacon + IE TLV loop
+│   ├── Radiotap/radiotap.trs     # 5000 — Radiotap + 802.11 header + chaining
+│   ├── Beacon/beacon.trs         # 5010 — 802.11 Beacon + IE TLV loop
 │   └── Management/
-│       ├── probe.bedins             # 5020 Probe Req, 5021 Probe Resp
-│       └── auth_assoc.bedins        # 5030–5034 Auth, Deauth, Disassoc, Assoc Req/Resp
+│       ├── probe.trs             # 5020 Probe Req, 5021 Probe Resp
+│       └── auth_assoc.trs        # 5030–5034 Auth, Deauth, Disassoc, Assoc Req/Resp
 └── IP/
-    ├── ipv4.bedins                  # 2000 — IPv4
-    ├── IPv6/ipv6.bedins             # 2010 — IPv6
-    ├── ICMP/icmp.bedins             # 3020 — ICMP
-    ├── IGMP/igmp.bedins             # 3030 — IGMP
-    ├── ICMPv6/icmpv6.bedins         # 3040 — ICMPv6
+    ├── ipv4.trs                  # 2000 — IPv4
+    ├── IPv6/ipv6.trs             # 2010 — IPv6
+    ├── ICMP/icmp.trs             # 3020 — ICMP
+    ├── IGMP/igmp.trs             # 3030 — IGMP
+    ├── ICMPv6/icmpv6.trs         # 3040 — ICMPv6
     ├── TCP/
-    │   ├── tcp.bedins               # 3000 — TCP
-    │   ├── HTTP/http.bedins         # 7010 — HTTP
-    │   ├── SSH/ssh.bedins           # 7020 — SSH
-    │   ├── TLS/tls.bedins           # 7030 — TLS records
-    │   ├── FTP/ftp.bedins           # 7040 — FTP control
-    │   └── SMTP/smtp.bedins         # 7050 — SMTP control
+    │   ├── tcp.trs               # 3000 — TCP
+    │   ├── HTTP/http.trs         # 7010 — HTTP
+    │   ├── SSH/ssh.trs           # 7020 — SSH
+    │   ├── TLS/tls.trs           # 7030 — TLS records
+    │   ├── FTP/ftp.trs           # 7040 — FTP control
+    │   └── SMTP/smtp.trs         # 7050 — SMTP control
     └── UDP/
-        ├── udp.bedins               # 3010 — UDP
-        ├── DNS/dns.bedins           # 7000 — DNS (port 53, query + reply)
-        ├── DHCP/dhcp.bedins         # 7060 — DHCP / BOOTP (ports 67 & 68)
-        └── NTP/ntp.bedins           # 7070 — NTP v3/v4 (port 123, req + reply)
+        ├── udp.trs               # 3010 — UDP
+        ├── DNS/dns.trs           # 7000 — DNS (port 53, query + reply)
+        ├── DHCP/dhcp.trs         # 7060 — DHCP / BOOTP (ports 67 & 68)
+        └── NTP/ntp.trs           # 7070 — NTP v3/v4 (port 123, req + reply)
 ```
 
 ---

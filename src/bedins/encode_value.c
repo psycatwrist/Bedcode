@@ -1,5 +1,5 @@
 /*
- * encode_value.c — Primitive, address, hex, and ASCII field encoders for .bedins.
+ * encode_value.c — Primitive, address, hex, and ASCII field encoders for .trs.
  *
  * Converts human-readable key/value inputs (integers, enum labels, MACs,
  * IPv4/IPv6 addresses, hex strings, and ASCII text) into wire-order bytes

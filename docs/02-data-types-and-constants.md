@@ -85,13 +85,13 @@ typedef struct bedcode_packet {
 
 ---
 
-## Part B: Declarative `.bedins` Engine (`bedins.h`)
+## Part B: Declarative `.trs` Engine (`bedins.h`)
 
 ### Opaque Handle
 ```c
 typedef struct bedins_engine bedins_engine_t;
 ```
-Holds loaded `.bedins` ASTs, the compiled dispatch index, `base_dir`, `fetch_enabled`, recursion depth guard, and `fetched_count`.
+Holds loaded `.trs` ASTs, the compiled dispatch index, `base_dir`, `fetch_enabled`, recursion depth guard, and `fetched_count`.
 - Create with `bedins_create()`
 - Release with `bedins_destroy()`
 
@@ -152,7 +152,7 @@ typedef struct bedins_parsed {
       "bedcode_id": 5000,
       "name": "Radiotap",
       "layer": "RADIOTAP",
-      "source": "bedins_lib/WiFi/Radiotap/radiotap.bedins",
+      "source": "trs_lib/WiFi/Radiotap/radiotap.trs",
       "offset": 0,
       "length": 120,
       "fields": [

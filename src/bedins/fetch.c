@@ -29,7 +29,7 @@ static int is_valid_fetch_dest(const char *dest) {
     size_t len = strlen(dest);
     if (len <= 7 || len >= BI_PATH_LEN) return 0;
     if (dest[0] == '/' || dest[0] == '-' || dest[0] == '\\') return 0;
-    if (strcmp(dest + len - 7, ".bedins") != 0) return 0;
+    if (strcmp(dest + len - 4, ".trs") != 0) return 0;
 
     const char *seg_start = dest;
     for (size_t i = 0; i <= len; i++) {
@@ -171,7 +171,7 @@ static int download_file_atomic(const char *url,
         unlink(tmp_path);
         if (errbuf && errbuf_size > 0) {
             if (code == 127) {
-                snprintf(errbuf, errbuf_size, "'curl' is not installed (required for .bedins download)");
+                snprintf(errbuf, errbuf_size, "'curl' is not installed (required for .trs download)");
             } else {
                 snprintf(errbuf, errbuf_size, "failed to download '%s' (curl exit %d)", url, code);
             }
@@ -219,7 +219,7 @@ int bi_execute_fetches(bedins_engine_t *engine,
         if (!is_valid_fetch_dest(fetches[i].dest)) {
             if (errbuf && errbuf_size > 0) {
                 snprintf(errbuf, errbuf_size,
-                         "%s: invalid save path '%s' (must be safe relative *.bedins path)",
+                         "%s: invalid save path '%s' (must be safe relative *.trs path)",
                          manifest_path, fetches[i].dest);
             }
             return -1;

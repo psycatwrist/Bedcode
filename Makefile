@@ -1,4 +1,4 @@
-# Standalone Bedcode Makefile
+# Standalone Trail Makefile
 # Builds independently with zero libpcap or Bedrock dependencies.
 
 CC      := gcc
@@ -145,7 +145,7 @@ install: static shared cli
 	ln -sf libbedcode.so.$(SOVERSION) $(DESTDIR)$(LIBDIR)/libbedcode.so
 	$(INSTALL) -m 644 $(PC_FILE) $(DESTDIR)$(PCDIR)/bedcode.pc
 	$(INSTALL) -m 755 $(BEDCODE_CLI) $(DESTDIR)$(PREFIX)/bin/bedcode
-	cp -r bedins_lib $(DESTDIR)$(DATADIR)/bedins_lib
+	cp -r trs_lib $(DESTDIR)$(DATADIR)/trs_lib
 
 uninstall:
 	rm -f $(DESTDIR)$(INCDIR)/bedcode.h \

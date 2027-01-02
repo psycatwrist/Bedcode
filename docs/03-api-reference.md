@@ -61,7 +61,7 @@ if (ttl != NULL) printf("TTL = %s\n", ttl->value);
 
 ---
 
-## Part B: Declarative `.bedins` Engine (`bedins.h`)
+## Part B: Declarative `.trs` Engine (`bedins.h`)
 
 ### 6. `bedins_create()`
 ```c
@@ -79,9 +79,9 @@ Frees all loaded ASTs, dispatch index entries, and engine state. Safe on `NULL`.
 ```c
 int bedins_set_base_dir(bedins_engine_t *engine, const char *dir_path);
 ```
-Sets the root folder where `download`/`fetch` directives save `.bedins` files. Passing `NULL` or `""` resets to default (the directory containing the loaded manifest file). Trailing `/` is stripped automatically.
+Sets the root folder where `download`/`fetch` directives save `.trs` files. Passing `NULL` or `""` resets to default (the directory containing the loaded manifest file). Trailing `/` is stripped automatically.
 ```c
-bedins_set_base_dir(eng, "bedins_lib");
+bedins_set_base_dir(eng, "trs_lib");
 ```
 
 ### 9. `bedins_set_fetch_enabled()`
@@ -97,17 +97,17 @@ bedins_set_fetch_enabled(eng, 0); /* Dry-run / validate mode */
 ```c
 size_t bedins_fetched_count(const bedins_engine_t *engine);
 ```
-Returns the count of remote `.bedins` files downloaded during this engine's lifetime.
+Returns the count of remote `.trs` files downloaded during this engine's lifetime.
 
 ### 11. `bedins_add_file()`
 ```c
 int bedins_add_file(bedins_engine_t *engine, const char *file_path, char *errbuf, size_t errbuf_size);
 ```
-Parses one `.bedins` file, indexes all `when` conditions from every `protocol` block inside it, and (if enabled) executes any top-level `download`/`fetch` directives (creating parent folders, saving atomically, and syncing into `engine` up to depth `4`).
+Parses one `.trs` file, indexes all `when` conditions from every `protocol` block inside it, and (if enabled) executes any top-level `download`/`fetch` directives (creating parent folders, saving atomically, and syncing into `engine` up to depth `4`).
 - **Returns:** `0` on success, `-1` on syntax/I/O/fetch error (`errbuf` includes `file:line:` on parse errors).
 ```c
 char err[256];
-if (bedins_add_file(eng, "custom.bedins", err, sizeof(err)) != 0) {
+if (bedins_add_file(eng, "custom.trs", err, sizeof(err)) != 0) {
     fprintf(stderr, "Load error: %s\n", err);
 }
 ```
@@ -116,12 +116,12 @@ if (bedins_add_file(eng, "custom.bedins", err, sizeof(err)) != 0) {
 ```c
 int bedins_add_dir(bedins_engine_t *engine, const char *dir_path, char *errbuf, size_t errbuf_size);
 ```
-Recursively scans `dir_path` (up to depth `8`) for every `*.bedins` file and calls `bedins_add_file()`. Automatically sets `base_dir` to `dir_path` if unset.
+Recursively scans `dir_path` (up to depth `8`) for every `*.trs` file and calls `bedins_add_file()`. Automatically sets `base_dir` to `dir_path` if unset.
 - **Returns:** Number of files loaded (`>= 0`), or `-1` on error.
 ```c
 char err[256];
-int n = bedins_add_dir(eng, "bedins_lib", err, sizeof(err));
-printf("Loaded %d .bedins files\n", n);
+int n = bedins_add_dir(eng, "trs_lib", err, sizeof(err));
+printf("Loaded %d .trs files\n", n);
 ```
 
 ### 13. `bedins_index_count()` & 14. `bedins_file_count()`
