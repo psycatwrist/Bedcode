@@ -21,6 +21,25 @@ static const char *mgmt_subtype_name(uint8_t st) {
     }
 }
 
+static const char *mgmt_proto_name(uint8_t st) {
+    switch (st) {
+        case 0:  return "ASSOC REQ";
+        case 1:  return "ASSOC RESP";
+        case 2:  return "REASSOC REQ";
+        case 3:  return "REASSOC RESP";
+        case 4:  return "PROBE REQ";
+        case 5:  return "PROBE RESP";
+        case 8:  return "BEACON";
+        case 9:  return "ATIM";
+        case 10: return "DISASSOC";
+        case 11: return "AUTH";
+        case 12: return "DEAUTH";
+        case 13: return "ACTION";
+        case 14: return "ACTION NOACK";
+        default: return "802.11 MGMT";
+    }
+}
+
 static const char *ctrl_subtype_name(uint8_t st) {
     switch (st) {
         case 8:  return "Block Ack Req";
@@ -31,6 +50,24 @@ static const char *ctrl_subtype_name(uint8_t st) {
         case 13: return "ACK";
         case 14: return "CF-End";
         default: return "Control";
+    }
+}
+
+static const char *ctrl_proto_name(uint8_t st) {
+    switch (st) {
+        case 4:  return "BEAMFORM RPT";
+        case 5:  return "VHT NDP";
+        case 6:  return "CTRL EXT";
+        case 7:  return "CTRL WRAPPER";
+        case 8:  return "BLOCK ACK REQ";
+        case 9:  return "BLOCK ACK";
+        case 10: return "PS-POLL";
+        case 11: return "RTS";
+        case 12: return "CTS";
+        case 13: return "ACK";
+        case 14: return "CF-END";
+        case 15: return "CF-END+ACK";
+        default: return "802.11 CTRL";
     }
 }
 
@@ -83,7 +120,7 @@ void bedcode_decode_80211_frame(const uint8_t *data, size_t len, size_t offset,
 
     if (ftype == 1) {
         const char *name = ctrl_subtype_name(subtype);
-        bedcode_set_proto(out, "802.11");
+        bedcode_set_proto(out, ctrl_proto_name(subtype));
         bedcode_add_field_at(out, "802.11", "Frame Type", offset + 0, 1, "Control — %s", name);
         bedcode_add_field_at(out, "802.11", "Receiver", offset + 4, 6, "%s", ra);
         if (end >= offset + 16 && (subtype == 11 || subtype == 8 || subtype == 9)) {
@@ -119,7 +156,7 @@ void bedcode_decode_80211_frame(const uint8_t *data, size_t len, size_t offset,
 
     if (ftype == 0) {
         const char *mname = mgmt_subtype_name(subtype);
-        bedcode_set_proto(out, (subtype == 8) ? "BEACON" : "802.11");
+        bedcode_set_proto(out, mgmt_proto_name(subtype));
         bedcode_add_field_at(out, "802.11", "Frame Type", offset + 0, 1, "Mgmt — %s", mname);
 
         size_t body_off = offset + 24;
@@ -191,7 +228,10 @@ void bedcode_decode_80211_frame(const uint8_t *data, size_t len, size_t offset,
         if (to_ds && from_ds) hdr_len += 6;
         if (subtype & 0x08) hdr_len += 2;
 
-        bedcode_set_proto(out, "802.11");
+        if (subtype == 4) bedcode_set_proto(out, "NULL DATA");
+        else if (subtype == 12) bedcode_set_proto(out, "QOS NULL");
+        else if (prot) bedcode_set_proto(out, (subtype & 0x08) ? "QOS DATA (ENC)" : "DATA (ENC)");
+        else bedcode_set_proto(out, (subtype & 0x08) ? "QOS DATA" : "802.11 DATA");
         bedcode_add_field_at(out, "802.11", "Frame Type", offset + 0, 1, "Data (subtype %u)%s",
                              subtype, (subtype & 0x08) ? " [QoS]" : "");
         bedcode_add_field_at(out, "802.11", "Direction", offset + 1, 1, "%s",
