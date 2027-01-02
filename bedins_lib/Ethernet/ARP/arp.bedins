@@ -9,6 +9,9 @@ protocol ARP {
     short "Asks 'Who has this IP address?' to learn a device's hardware MAC address"
     long "Programs know IP addresses like 192.168.1.1, but network cards only deliver frames to hardware MAC addresses. ARP bridges that gap by shouting on the local LAN so the owner replies with its MAC."
 
+    action "Send ARP Reply" target 1010 swap clear "sha,spa" set "op=2" desc "Reply to this ARP Request (fill your Sender MAC & IP)"
+    action "Send ARP Request" target 1010 swap clear "sha,spa" set "op=1,dst_mac=ff:ff:ff:ff:ff:ff,tha=00:00:00:00:00:00" desc "Query the sender's IP address"
+
     builder {
         field dst_mac mac  label "Eth Destination MAC" section "1. Ethernet Header" default "ff:ff:ff:ff:ff:ff" hint "Broadcast for ARP Requests, target MAC for Replies"
         field src_mac mac  label "Eth Source MAC"      section "1. Ethernet Header" default "02:00:00:00:00:01" hint "Sender hardware MAC address"

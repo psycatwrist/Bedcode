@@ -9,6 +9,10 @@ protocol WiFiBeacon {
     short "Periodic broadcast advertising a Wi-Fi network's name, channel, and security"
     long "Access points shout a Beacon roughly 10 times every second so your phone can list nearby Wi-Fi networks, see whether they require a password (WPA2/WPA3), and know which channel to join."
 
+    action "Send Probe Request" target 5020 swap clear "addr2" desc "Ask this AP directly for its network capabilities"
+    action "Send Deauth Frame" target 5031 clear "addr1,reason_code" desc "Craft a Deauthentication frame for this BSSID (fill target client MAC)"
+    action "Clone as Probe Response" target 5021 clear "addr1" desc "Reuse this AP's SSID, channel, and RSN in a Probe Response"
+
     # -------- Interactive Zero-Hex Packet Builder --------
     builder {
         field rt_version u8  label "Radiotap Version" section "1. Radiotap Header" default "0" hint "Always 0 in the Radiotap specification"

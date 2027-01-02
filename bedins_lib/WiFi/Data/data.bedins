@@ -36,6 +36,9 @@ protocol WiFiQoSData {
     short "Carries prioritized user Wi-Fi traffic (video calls, web, WPA handshakes)"
     long "QoS Data frames are the workhorses of modern Wi-Fi — they carry almost all actual internet traffic plus EAPOL authentication handshakes, stamped with a priority tag so voice calls jump ahead of background downloads."
 
+    action "Send Deauth Frame" target 5031 swap clear "reason_code" desc "Disconnect this active QoS Data session"
+    action "Send Disassoc Frame" target 5032 swap clear "reason_code" desc "Disassociate this active QoS Data session"
+
     field qos_ctrl u16  label "QoS Control" hint "Traffic priority / TID (bits 0..3)" format hex
     field payload  rest label "Encrypted or LLC Payload" hint "Usually WPA-encrypted bytes or LLC/SNAP header"
     summary "802.11 QoS Data"

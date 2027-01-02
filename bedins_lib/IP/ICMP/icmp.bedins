@@ -9,6 +9,9 @@ protocol ICMP {
     long "When a packet cannot reach its destination or a hop limit expires, routers send back an ICMP note explaining why. Tools like ping and traceroute rely on ICMP to diagnose broken links."
     endian big
 
+    action "Send Echo Reply" target 3020 swap set "type=0" desc "Reply to this Ping Echo Request"
+    action "Send Echo Request" target 3020 swap set "type=8" desc "Ping the sender back"
+
     field type     u8  label "Type" enum {
         0: "Echo Reply",
         3: "Destination Unreachable",

@@ -280,6 +280,25 @@ static void emit_schema_fields(const bi_block_t *blk,
     }
 }
 
+static void emit_proto_actions(const bi_protocol_t *pr, bi_jbuf_t *jb) {
+    bi_jb_str(jb, ",\"actions\":[");
+    for (size_t i = 0; i < pr->action_count; i++) {
+        const bi_action_t *a = &pr->actions[i];
+        if (i > 0) bi_jb_ch(jb, ',');
+        bi_jb_str(jb, "{\"label\":");
+        bi_jb_json_str(jb, a->label);
+        bi_jb_fmt(jb, ",\"target_id\":%u,\"swap_addrs\":%s,\"clear\":",
+                  (unsigned)a->target_id, a->swap_addrs ? "true" : "false");
+        bi_jb_json_str(jb, a->clear_fields);
+        bi_jb_str(jb, ",\"set\":");
+        bi_jb_json_str(jb, a->preset_fields);
+        bi_jb_str(jb, ",\"desc\":");
+        bi_jb_json_str(jb, a->desc);
+        bi_jb_ch(jb, '}');
+    }
+    bi_jb_ch(jb, ']');
+}
+
 int bedins_list_schemas_json(const bedins_engine_t *engine,
                              char **out_json,
                              char *errbuf,
@@ -318,7 +337,9 @@ int bedins_list_schemas_json(const bedins_engine_t *engine,
             bi_jb_fmt(&jb, ",\"has_builder\":%s", pr->has_builder ? "true" : "false");
             bi_jb_str(&jb, ",\"file\":");
             bi_jb_json_str(&jb, f->path);
-            bi_jb_fmt(&jb, ",\"field_count\":%zu}", count_block_fields(active_build_block(pr)));
+            bi_jb_fmt(&jb, ",\"field_count\":%zu", count_block_fields(active_build_block(pr)));
+            emit_proto_actions(pr, &jb);
+            bi_jb_ch(&jb, '}');
         }
     }
     bi_jb_str(&jb, "]}");
@@ -377,7 +398,9 @@ int bedins_schema_json(const bedins_engine_t *engine,
     bi_jb_str(&jb, ",\"fields\":[");
     int first = 1;
     emit_schema_fields(active_build_block(pr), pr->big_endian, "", &jb, &first);
-    bi_jb_str(&jb, "]}");
+    bi_jb_ch(&jb, ']');
+    emit_proto_actions(pr, &jb);
+    bi_jb_ch(&jb, '}');
 
     if (jb.oom) {
         free(jb.data);

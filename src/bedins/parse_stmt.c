@@ -273,6 +273,53 @@ static int parse_stmt(bi_parser_t *ps, bi_block_t *blk, bi_protocol_t *proto_opt
         proto_opt->has_builder = 1;
         return bi_parse_block(ps, &proto_opt->build_body, NULL);
     }
+    if (proto_opt != NULL && strcmp(kw, "action") == 0) {
+        bi_advance(ps);
+        if (bi_expect(ps, TOK_STRING, "action label") != 0) return -1;
+        bi_action_t act;
+        memset(&act, 0, sizeof(act));
+        bi_copy_str(act.label, sizeof(act.label), ps->cur.text);
+        bi_advance(ps);
+
+        if (ps->cur.kind != TOK_IDENT || strcmp(ps->cur.text, "target") != 0) {
+            bi_lex_err(&ps->lx, ps->cur.line, "expected 'target <bedcode_id>' after action label");
+            return -1;
+        }
+        bi_advance(ps);
+        if (bi_expect(ps, TOK_NUM, "target bedcode_id") != 0) return -1;
+        act.target_id = (uint32_t)ps->cur.num;
+        bi_advance(ps);
+
+        while (ps->cur.kind == TOK_IDENT) {
+            const char *opt = ps->cur.text;
+            if (strcmp(opt, "swap") == 0) {
+                act.swap_addrs = 1;
+                bi_advance(ps);
+            } else if (strcmp(opt, "clear") == 0) {
+                bi_advance(ps);
+                if (bi_expect(ps, TOK_STRING, "comma-separated clear fields") != 0) return -1;
+                bi_copy_str(act.clear_fields, sizeof(act.clear_fields), ps->cur.text);
+                bi_advance(ps);
+            } else if (strcmp(opt, "set") == 0) {
+                bi_advance(ps);
+                if (bi_expect(ps, TOK_STRING, "comma-separated k=v preset fields") != 0) return -1;
+                bi_copy_str(act.preset_fields, sizeof(act.preset_fields), ps->cur.text);
+                bi_advance(ps);
+            } else if (strcmp(opt, "desc") == 0) {
+                bi_advance(ps);
+                if (bi_expect(ps, TOK_STRING, "action description") != 0) return -1;
+                bi_copy_str(act.desc, sizeof(act.desc), ps->cur.text);
+                bi_advance(ps);
+            } else {
+                break;
+            }
+        }
+        bi_action_t *na = realloc(proto_opt->actions, (proto_opt->action_count + 1) * sizeof(*na));
+        if (na == NULL) return -1;
+        na[proto_opt->action_count++] = act;
+        proto_opt->actions = na;
+        return 0;
+    }
 
     bi_stmt_t st;
     memset(&st, 0, sizeof(st));

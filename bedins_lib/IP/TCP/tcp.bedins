@@ -9,6 +9,10 @@ protocol TCP {
     long "IP can drop, duplicate, or reorder packets along the way. TCP numbers every byte, confirms delivery with ACKs, and resends lost pieces so websites and downloads arrive intact and in order."
     endian big
 
+    action "Send TCP RST" target 3000 swap set "flags=0x04" clear "seq,ack" desc "Send a TCP Reset back to the peer"
+    action "Send TCP SYN+ACK" target 3000 swap set "flags=0x12" clear "seq" desc "Reply with a TCP SYN+ACK handshake packet"
+    action "Send TCP ACK" target 3000 swap set "flags=0x10" clear "seq,ack" desc "Acknowledge peer's TCP segment"
+
     field src_port   u16 label "Source Port" hint "Sender port (e.g. 51234)"
     field dst_port   u16 label "Destination Port" hint "Target service port (e.g. 80, 443, 22)"
     field seq        u32 label "Sequence Number" hint "32-bit TCP sequence number"

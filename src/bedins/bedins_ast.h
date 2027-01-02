@@ -145,6 +145,15 @@ struct bi_stmt {
     bi_block_t group_body;
 };
 
+typedef struct bi_action {
+    char label[BI_LABEL_LEN];
+    uint32_t target_id;
+    int swap_addrs;
+    char clear_fields[160];
+    char preset_fields[160];
+    char desc[160];
+} bi_action_t;
+
 typedef struct bi_protocol {
     uint32_t id;                  /* Numeric bedcode-id (0 if unset) */
     char name[BI_IDENT_LEN];
@@ -159,6 +168,8 @@ typedef struct bi_protocol {
     bi_block_t body;
     int has_builder;              /* 1 if explicit `builder { ... }` block was declared */
     bi_block_t build_body;
+    bi_action_t *actions;
+    size_t action_count;
 } bi_protocol_t;
 
 typedef struct bi_fetch {

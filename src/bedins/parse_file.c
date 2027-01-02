@@ -12,6 +12,7 @@ void bi_free_file(bi_file_t *file) {
     file->fetch_cap = 0;
     for (size_t i = 0; i < file->proto_count; i++) {
         free(file->protos[i].whens);
+        free(file->protos[i].actions);
         bi_free_block(&file->protos[i].body);
         bi_free_block(&file->protos[i].build_body);
     }
@@ -141,7 +142,9 @@ int bi_parse_file(const char *path, bi_file_t *out_file, char *errbuf, size_t er
 
         if (bi_parse_block(&ps, &proto.body, &proto) != 0) {
             free(proto.whens);
+            free(proto.actions);
             bi_free_block(&proto.body);
+            bi_free_block(&proto.build_body);
             bi_free_file(out_file);
             free(src);
             return -1;

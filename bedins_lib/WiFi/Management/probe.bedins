@@ -9,6 +9,9 @@ protocol WiFiProbeReq {
     short "Client shouting 'Is my saved Wi-Fi network nearby?'"
     long "When your phone isn't connected, it actively broadcasts Probe Requests asking nearby routers to reply so it can reconnect quickly as soon as you walk into range."
 
+    action "Send Probe Response" target 5021 swap clear "addr2,addr3" desc "Reply to this scanning client with a Probe Response (fill your AP MAC/BSSID)"
+    action "Send Deauth Frame" target 5031 swap clear "addr2,addr3,reason_code" desc "Send a Deauth targeting this client MAC"
+
     builder {
         field rt_version u8  label "Radiotap Version" section "1. Radiotap Header" default "0"
         field rt_pad     u8  label "Radiotap Padding" section "1. Radiotap Header" default "0"
@@ -59,6 +62,35 @@ protocol WiFiProbeResp {
     endian little
     short "Router's direct reply to a device's Probe Request"
     long "Whenever an access point hears a Probe Request matching its network (or a wildcard scan), it sends a Probe Response carrying the same SSID, channel, and security info as a Beacon."
+
+    action "Send Probe Request" target 5020 swap clear "addr2" desc "Send a follow-up Probe Request to this AP"
+    action "Clone as Beacon" target 5010 set "addr1=ff:ff:ff:ff:ff:ff" desc "Broadcast this AP's Probe Response as a Beacon"
+    action "Send Deauth Frame" target 5031 swap clear "reason_code" desc "Craft a Deauthentication frame for this session"
+
+    builder {
+        field rt_version      u8  label "Radiotap Version" section "1. Radiotap Header" default "0"
+        field rt_pad          u8  label "Radiotap Padding" section "1. Radiotap Header" default "0"
+        field rt_len          u16 label "Radiotap Length"  section "1. Radiotap Header" default "8"
+        field rt_present      u32 label "Radiotap Present" section "1. Radiotap Header" default "0x00000000" format hex
+        field fc              u16 label "Frame Control"    section "2. 802.11 Header" default "0x0050" format hex
+        field duration        u16 label "Duration (us)"    section "2. 802.11 Header" default "314"
+        field addr1           mac label "Client MAC (DA)"  section "2. 802.11 Header" default "ff:ff:ff:ff:ff:ff" hint "Client that sent the Probe Request"
+        field addr2           mac label "AP Transmitter"   section "2. 802.11 Header" default "02:de:ad:be:ef:01" hint "AP radio MAC"
+        field addr3           mac label "BSSID (AP MAC)"   section "2. 802.11 Header" default "02:de:ad:be:ef:01" hint "Access Point BSSID"
+        field seq_ctrl        u16 label "Sequence Control" section "2. 802.11 Header" default "0"
+        field timestamp       u64 label "Timestamp (TSFT)" section "3. Probe Response" default "0" format hex
+        field beacon_interval u16 label "Beacon Interval"  section "3. Probe Response" default "100"
+        field capabilities    u16 label "Capabilities"     section "3. Probe Response" default "0x0401" format hex flags {
+            0x0001: "ESS" "Infrastructure AP network",
+            0x0010: "Privacy" "Requires password / encryption",
+            0x0020: "Short Preamble" "2.4 GHz short preamble",
+            0x0400: "Short Slot Time" "Fast 9 us slot timing"
+        }
+        tlv 0  ssid    ascii label "SSID (Network Name)" section "4. Information Elements (TLV)" default "NetHat_Lab"
+        tlv 1  rates   bytes label "Supported Rates"     section "4. Information Elements (TLV)" default "82848b96"
+        tlv 3  channel u8    label "Wi-Fi Channel"       section "4. Information Elements (TLV)" default "6"
+        tlv 48 rsn     bytes label "Security IE / RSN"   section "4. Information Elements (TLV)" hint "Leave blank for Open, or WPA2-PSK hex"
+    }
 
     field timestamp       u64 label "Timestamp (TSFT)" format hex
     field beacon_interval u16 label "Beacon Interval (TU)"

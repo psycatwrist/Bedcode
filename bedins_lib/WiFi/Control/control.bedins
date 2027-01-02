@@ -9,6 +9,8 @@ protocol WiFiRTS {
     short "Request to Send — asks permission to speak on busy Wi-Fi"
     long "Because everyone shares the same Wi-Fi airwaves, two devices talking at once garble each other's signal. Before sending a big packet, a device broadcasts RTS to politely reserve a short quiet window from the access point."
 
+    action "Send CTS Reply" target 5041 swap desc "Grant quiet airtime with a Clear-to-Send frame"
+
     field duration u16 label "Duration (us)" hint "Microseconds requested to reserve the air"
     field ra       mac label "Receiver (AP MAC)" hint "Device asked to grant airtime"
     field ta       mac label "Transmitter MAC" hint "Device requesting airtime"
@@ -23,6 +25,8 @@ protocol WiFiCTS {
     endian little
     short "Clear to Send — grants quiet airtime on Wi-Fi"
     long "When the access point hears an RTS, it replies with CTS so even distant devices that couldn't hear the requester know to stay silent briefly. This prevents hidden-node collisions on crowded Wi-Fi networks."
+
+    action "Send ACK" target 5042 swap desc "Send a 802.11 ACK receipt"
 
     field duration u16 label "Duration (us)" hint "Microseconds other devices should stay quiet"
     field ra       mac label "Receiver MAC" hint "Device allowed to transmit now"
