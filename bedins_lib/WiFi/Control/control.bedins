@@ -11,6 +11,17 @@ protocol WiFiRTS {
 
     action "Send CTS Reply" target 5041 swap desc "Grant quiet airtime with a Clear-to-Send frame"
 
+    builder {
+        field rt_version u8  label "Radiotap Version" section "1. Radiotap Header" default "0"
+        field rt_pad     u8  label "Radiotap Padding" section "1. Radiotap Header" default "0"
+        field rt_len     u16 label "Radiotap Length"  section "1. Radiotap Header" default "8"
+        field rt_present u32 label "Radiotap Present" section "1. Radiotap Header" default "0x00000000" format hex
+        field fc         u16 label "Frame Control"    section "2. 802.11 Control Header" default "0x00b4" format hex
+        field duration   u16 label "Duration (us)"    section "2. 802.11 Control Header" default "314" hint "Microseconds requested to reserve the air"
+        field addr1      mac label "Receiver (RA)"    section "2. 802.11 Control Header" default "ff:ff:ff:ff:ff:ff" hint "Device asked to grant airtime"
+        field ta         mac label "Transmitter (TA)" section "2. 802.11 Control Header" default "02:ca:fe:ba:be:01" hint "Device requesting airtime"
+    }
+
     if avail >= 6 {
         field ta mac label "Transmitter MAC" hint "Device requesting airtime"
     }
@@ -28,6 +39,16 @@ protocol WiFiCTS {
 
     action "Send ACK" target 5042 swap desc "Send a 802.11 ACK receipt"
 
+    builder {
+        field rt_version u8  label "Radiotap Version" section "1. Radiotap Header" default "0"
+        field rt_pad     u8  label "Radiotap Padding" section "1. Radiotap Header" default "0"
+        field rt_len     u16 label "Radiotap Length"  section "1. Radiotap Header" default "8"
+        field rt_present u32 label "Radiotap Present" section "1. Radiotap Header" default "0x00000000" format hex
+        field fc         u16 label "Frame Control"    section "2. 802.11 Control Header" default "0x00c4" format hex
+        field duration   u16 label "Duration (us)"    section "2. 802.11 Control Header" default "314" hint "Microseconds other devices should stay quiet"
+        field addr1      mac label "Receiver (RA)"    section "2. 802.11 Control Header" default "02:ca:fe:ba:be:01" hint "Device allowed to transmit now"
+    }
+
     summary "802.11 CTS -> {addr1}"
 }
 
@@ -40,6 +61,16 @@ protocol WiFiACK {
     short "Wi-Fi acknowledgment confirming a frame arrived cleanly"
     long "Radio signals suffer interference and drop packets far more than cables. Every time a Wi-Fi device receives a normal frame intact, it immediately sends this tiny 14-byte ACK back so the sender knows it doesn't have to retransmit."
 
+    builder {
+        field rt_version u8  label "Radiotap Version" section "1. Radiotap Header" default "0"
+        field rt_pad     u8  label "Radiotap Padding" section "1. Radiotap Header" default "0"
+        field rt_len     u16 label "Radiotap Length"  section "1. Radiotap Header" default "8"
+        field rt_present u32 label "Radiotap Present" section "1. Radiotap Header" default "0x00000000" format hex
+        field fc         u16 label "Frame Control"    section "2. 802.11 Control Header" default "0x00d4" format hex
+        field duration   u16 label "Duration (us)"    section "2. 802.11 Control Header" default "0" hint "Usually 0"
+        field addr1      mac label "Receiver (RA)"    section "2. 802.11 Control Header" default "02:ca:fe:ba:be:01" hint "Original sender receiving the receipt"
+    }
+
     summary "802.11 ACK -> {addr1}"
 }
 
@@ -51,6 +82,20 @@ protocol WiFiBlockAck {
     endian little
     short "Confirms dozens of Wi-Fi frames in one compact receipt"
     long "Instead of pausing to send a separate ACK after every single packet on fast modern Wi-Fi, devices send a burst of frames and receive one BlockAck bitmap marking exactly which ones arrived and which need a resend."
+
+    builder {
+        field rt_version u8    label "Radiotap Version"     section "1. Radiotap Header" default "0"
+        field rt_pad     u8    label "Radiotap Padding"     section "1. Radiotap Header" default "0"
+        field rt_len     u16   label "Radiotap Length"      section "1. Radiotap Header" default "8"
+        field rt_present u32   label "Radiotap Present"     section "1. Radiotap Header" default "0x00000000" format hex
+        field fc         u16   label "Frame Control"        section "2. 802.11 Control Header" default "0x0094" format hex
+        field duration   u16   label "Duration (us)"        section "2. 802.11 Control Header" default "0"
+        field addr1      mac   label "Receiver (RA)"        section "2. 802.11 Control Header" default "ff:ff:ff:ff:ff:ff"
+        field ta         mac   label "Transmitter (TA)"     section "2. 802.11 Control Header" default "02:ca:fe:ba:be:01"
+        field ba_ctrl    u16   label "BA Control"           section "3. BlockAck Body" default "0x0000" format hex
+        field ba_ssc     u16   label "BA Starting Sequence" section "3. BlockAck Body" default "0x0000" format hex
+        field ba_bitmap  bytes label "BA Bitmap (8 B)"      section "3. BlockAck Body" default "ff00000000000000"
+    }
 
     if avail >= 6 {
         field ta mac label "Transmitter MAC" hint "Receiver sending the summary"
